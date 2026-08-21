@@ -1,0 +1,30 @@
+name: Mutation testing
+
+# Coverage on an authorization check can be entirely vacuous. Mutation testing is what
+# exposes that. Weekly rather than per-push, and only on the packages where it pays.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutate:
+    name: Mutate security packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Run gremlins
+        run: |
+          go install github.com/go-gremlins/gremlins/cmd/gremlins@latest
+          gremlins unleash --tags '' \
+            ./internal/crypto/... \
+            ./internal/oidc/... \
+            ./internal/principal/... \
+            ./internal/vault/... \
+            ./internal/dpop/...

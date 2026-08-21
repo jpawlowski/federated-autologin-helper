@@ -1,0 +1,237 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Prefix is the namespace for every environment variable FALH reads. A test checks that
+// each one is documented in docs/en/reference/configuration.md; undocumented settings
+// are a build failure, not an oversight to notice later.
+const Prefix = "FALH_"
+
+// Config is the complete runtime configuration.
+type Config struct {
+	// Server
+	Addr           string
+	PublicURL      string
+	TrustedProxies []string
+
+	// Storage
+	DataDir       string
+	DatabasePath  string
+	BusyTimeoutMS int
+
+	// Secret backend
+	SecretStore string
+	KeyProvider string
+
+	// Local key provider
+	MasterKey            string
+	MasterKeyFile        string
+	MasterPassphrase     string
+	MasterPassphraseSalt string
+
+	// Caching of externally held material. Zero disables it, which is the safest
+	// setting and the slowest one.
+	SecretCacheTTL time.Duration
+
+	// Retention, staged by event class.
+	RetentionSecurityDays    int
+	RetentionAccessDays      int
+	RetentionOperationalDays int
+	RetentionRollupDays      int
+	UserInactivityDays       int
+	DatabaseMaxSizeMB        int
+	AuditStoreIP             string
+
+	// Logging
+	LogLevel  string
+	LogFormat string
+}
+
+// Load reads configuration from the environment and validates it. Failing at startup is
+// deliberate: a misconfiguration discovered later shows up as unexplained decryption
+// failures or as an authorization rule that quietly never matches.
+func Load(getenv func(string) string) (*Config, error) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	e := env{get: getenv}
+
+	cfg := &Config{
+		Addr:           e.str("ADDR", "127.0.0.1:8080"),
+		PublicURL:      e.str("PUBLIC_URL", ""),
+		TrustedProxies: e.list("TRUSTED_PROXIES"),
+
+		DataDir:       e.str("DATA_DIR", "/data"),
+		DatabasePath:  e.str("DATABASE_PATH", ""),
+		BusyTimeoutMS: e.intVal("BUSY_TIMEOUT_MS", 5000),
+
+		SecretStore: e.str("SECRET_STORE", "sqlite"),
+		KeyProvider: e.str("KEY_PROVIDER", "local"),
+
+		MasterKey:            e.str("MASTER_KEY", ""),
+		MasterKeyFile:        e.str("MASTER_KEY_FILE", ""),
+		MasterPassphrase:     e.str("MASTER_PASSPHRASE", ""),
+		MasterPassphraseSalt: e.str("MASTER_PASSPHRASE_SALT", ""),
+
+		SecretCacheTTL: e.dur("SECRET_CACHE_TTL", 5*time.Minute),
+
+		RetentionSecurityDays:    e.intVal("RETENTION_SECURITY_DAYS", 730),
+		RetentionAccessDays:      e.intVal("RETENTION_ACCESS_DAYS", 90),
+		RetentionOperationalDays: e.intVal("RETENTION_OPERATIONAL_DAYS", 14),
+		RetentionRollupDays:      e.intVal("RETENTION_ROLLUP_DAYS", 760),
+		UserInactivityDays:       e.intVal("USER_INACTIVITY_DAYS", 180),
+		DatabaseMaxSizeMB:        e.intVal("DB_MAX_SIZE_MB", 0),
+		AuditStoreIP:             e.str("AUDIT_STORE_IP", "truncated"),
+
+		LogLevel:  e.str("LOG_LEVEL", "info"),
+		LogFormat: e.str("LOG_FORMAT", "json"),
+	}
+
+	if cfg.DatabasePath == "" {
+		cfg.DatabasePath = strings.TrimRight(cfg.DataDir, "/") + "/falh.db"
+	}
+
+	// Parse failures and validation failures are reported together. Surfacing them in
+	// two rounds would make an operator restart, fix, and restart again to discover the
+	// rest, which is exactly the experience this is meant to avoid.
+	problems := append(e.problems, cfg.validate()...)
+	if len(problems) > 0 {
+		return nil, fmt.Errorf("config:\n  - %s", strings.Join(problems, "\n  - "))
+	}
+	return cfg, nil
+}
+
+var (
+	validStores    = map[string]bool{"sqlite": true, "vault": true, "openbao": true, "azure-keyvault": true, "aws-secretsmanager": true, "onepassword": true, "bitwarden": true}
+	validProviders = map[string]bool{"local": true, "vault-transit": true, "openbao-transit": true, "aws-kms": true, "azure-keyvault": true}
+	validIPModes   = map[string]bool{"full": true, "truncated": true, "none": true}
+	validLevels    = map[string]bool{"debug": true, "info": true, "warn": true, "error": true}
+	validFormats   = map[string]bool{"json": true, "text": true}
+)
+
+// validate returns every problem it finds rather than the first, for the same reason.
+func (c *Config) validate() []string {
+	var problems []string
+
+	if !validStores[c.SecretStore] {
+		problems = append(problems, fmt.Sprintf("%sSECRET_STORE=%q is not a known backend", Prefix, c.SecretStore))
+	}
+	if !validProviders[c.KeyProvider] {
+		problems = append(problems, fmt.Sprintf("%sKEY_PROVIDER=%q is not a known provider", Prefix, c.KeyProvider))
+	}
+	if !validIPModes[c.AuditStoreIP] {
+		problems = append(problems, fmt.Sprintf("%sAUDIT_STORE_IP=%q must be full, truncated or none", Prefix, c.AuditStoreIP))
+	}
+	if !validLevels[c.LogLevel] {
+		problems = append(problems, fmt.Sprintf("%sLOG_LEVEL=%q must be debug, info, warn or error", Prefix, c.LogLevel))
+	}
+	if !validFormats[c.LogFormat] {
+		problems = append(problems, fmt.Sprintf("%sLOG_FORMAT=%q must be json or text", Prefix, c.LogFormat))
+	}
+
+	// The key provider is only consulted when secrets are stored locally. Demanding a
+	// master key from a deployment that keeps everything in Vault would be noise.
+	if c.SecretStore == "sqlite" && c.KeyProvider == "local" {
+		sources := 0
+		for _, s := range []string{c.MasterKey, c.MasterKeyFile, c.MasterPassphrase} {
+			if s != "" {
+				sources++
+			}
+		}
+		switch {
+		case sources == 0:
+			problems = append(problems, fmt.Sprintf(
+				"no key configured: set %sMASTER_KEY, %sMASTER_KEY_FILE or %sMASTER_PASSPHRASE", Prefix, Prefix, Prefix))
+		case sources > 1:
+			problems = append(problems, "more than one key source configured; choose exactly one")
+		}
+	}
+
+	if c.SecretCacheTTL < 0 {
+		problems = append(problems, fmt.Sprintf("%sSECRET_CACHE_TTL must not be negative", Prefix))
+	}
+	for name, days := range map[string]int{
+		"RETENTION_SECURITY_DAYS":    c.RetentionSecurityDays,
+		"RETENTION_ACCESS_DAYS":      c.RetentionAccessDays,
+		"RETENTION_OPERATIONAL_DAYS": c.RetentionOperationalDays,
+		"RETENTION_ROLLUP_DAYS":      c.RetentionRollupDays,
+		"USER_INACTIVITY_DAYS":       c.UserInactivityDays,
+	} {
+		if days < 1 {
+			problems = append(problems, fmt.Sprintf("%s%s must be at least 1", Prefix, name))
+		}
+	}
+
+	// Security events outliving access events is what keeps a break-glass sign-in
+	// visible after routine traffic has aged out.
+	if c.RetentionSecurityDays < c.RetentionAccessDays {
+		problems = append(problems, fmt.Sprintf(
+			"%sRETENTION_SECURITY_DAYS (%d) must not be shorter than %sRETENTION_ACCESS_DAYS (%d)",
+			Prefix, c.RetentionSecurityDays, Prefix, c.RetentionAccessDays))
+	}
+
+	sort.Strings(problems)
+	return problems
+}
+
+// env collects parse failures so that a single startup reports every problem at once,
+// rather than making an operator rediscover them one restart at a time.
+type env struct {
+	get      func(string) string
+	problems []string
+}
+
+func (e *env) str(key, fallback string) string {
+	if v := e.get(Prefix + key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func (e *env) list(key string) []string {
+	raw := e.get(Prefix + key)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (e *env) intVal(key string, fallback int) int {
+	raw := e.get(Prefix + key)
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		e.problems = append(e.problems, fmt.Sprintf("%s%s=%q is not a number", Prefix, key, raw))
+		return fallback
+	}
+	return v
+}
+
+func (e *env) dur(key string, fallback time.Duration) time.Duration {
+	raw := e.get(Prefix + key)
+	if raw == "" {
+		return fallback
+	}
+	v, err := time.ParseDuration(raw)
+	if err != nil {
+		e.problems = append(e.problems, fmt.Sprintf("%s%s=%q is not a duration such as 5m or 30s", Prefix, key, raw))
+		return fallback
+	}
+	return v
+}

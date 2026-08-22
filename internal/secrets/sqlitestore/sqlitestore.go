@@ -160,13 +160,17 @@ func (s *Store) Rewrap(ctx context.Context) (rewrapped int, err error) {
 // GarbageCollect removes blobs no credential refers to. Orphaned ciphertext is both
 // wasted space and needless exposure, so it is swept rather than left lying around.
 func (s *Store) GarbageCollect(ctx context.Context, dryRun bool) (orphans []string, err error) {
+	// The key check value belongs to no credential by design, so it has to be excluded
+	// explicitly. Sweeping it away would silently reset the check that makes starting
+	// with the wrong key fail loudly, and the reset would itself go unnoticed.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id FROM secret_blobs
-		WHERE id NOT IN (
+		WHERE id <> ?
+		  AND id NOT IN (
 			SELECT username_ref  FROM credentials
 			UNION SELECT password_ref  FROM credentials
 			UNION SELECT totp_seed_ref FROM credentials WHERE totp_seed_ref IS NOT NULL
-		)`)
+		)`, storageID(canaryRef.Path, canaryRef.Field))
 	if err != nil {
 		return nil, fmt.Errorf("sqlitestore: finding orphans: %w", err)
 	}

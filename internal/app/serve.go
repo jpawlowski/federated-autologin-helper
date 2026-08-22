@@ -109,6 +109,10 @@ func (a *App) Serve(ctx context.Context) error {
 			"owners_with_passkey", count)
 	}
 
+	// Retention and the vacuum run nightly, jittered so a fleet does not all start at
+	// the same instant.
+	a.StartMaintenance(ctx)
+
 	errs := make(chan error, 1)
 	go func() {
 		a.Logger.Info("listening", "addr", a.Config.Addr, "public_url", a.Config.PublicURL)

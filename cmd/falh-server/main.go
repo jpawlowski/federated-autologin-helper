@@ -56,6 +56,18 @@ func run(ctx context.Context, args []string, out *os.File) error {
 	case "backup":
 		return backup(ctx, args, out)
 
+	case "maintain":
+		dryRun := false
+		for _, arg := range args {
+			if arg == "--dry-run" {
+				dryRun = true
+			}
+		}
+		return withApp(ctx, func(a *app.App) error { return a.Maintain(ctx, dryRun, out) })
+
+	case "user":
+		return userCommand(ctx, args, out)
+
 	case "secrets":
 		return secretsCommand(ctx, args, out)
 
@@ -78,6 +90,11 @@ Commands:
   serve                    Run the server (default)
   migrate                  Apply pending database migrations and exit
   backup --to <path>       Write a consistent copy of the database
+  maintain [--dry-run]     Run retention, sweeps and the incremental vacuum now
+  user export --sub <id>   Write everything held about one person as JSON
+  user erase --sub <id>    Remove personal records; pseudonymise the audit trail
+  user purge --sub <id> --reason "..."
+                           Also remove the audit rows. Owner-only and recorded.
   secrets verify           Resolve every stored reference and report failures
   secrets gc [--dry-run]   Remove secret blobs no credential refers to
   key rotate               Rewrap every data key under the current key

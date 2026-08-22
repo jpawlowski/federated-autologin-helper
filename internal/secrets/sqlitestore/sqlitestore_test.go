@@ -247,3 +247,29 @@ func TestVerifyKey_MustNot_AcceptADifferentKey(t *testing.T) {
 		t.Errorf("the error does not name the setting to check: %v", err)
 	}
 }
+
+// The key check belongs to no credential, so a naive orphan sweep removes it — and the
+// next start would quietly write a new one, leaving a wrong key undetected.
+func TestGarbageCollect_MustNot_RemoveTheKeyCheck(t *testing.T) {
+	t.Parallel()
+
+	s, _ := newStore(t)
+	if err := s.VerifyKey(t.Context()); err != nil {
+		t.Fatalf("VerifyKey: %v", err)
+	}
+
+	orphans, err := s.GarbageCollect(t.Context(), false)
+	if err != nil {
+		t.Fatalf("GarbageCollect: %v", err)
+	}
+	for _, id := range orphans {
+		if strings.Contains(id, "key_check") {
+			t.Fatalf("the key check value was collected as an orphan: %q", id)
+		}
+	}
+
+	// Still there, and still doing its job.
+	if err := s.VerifyKey(t.Context()); err != nil {
+		t.Errorf("VerifyKey after collection: %v", err)
+	}
+}

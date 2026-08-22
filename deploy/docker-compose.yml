@@ -7,9 +7,13 @@
 # Identity providers are behind profiles because starting four at once is slow and
 # pointless. Pick one:
 #
-#   docker compose --profile keycloak up
+#   docker compose up                     # FALH and the demo applications only
+#   docker compose --profile keycloak up  # plus Keycloak
 #   docker compose --profile authentik up
 #   docker compose --profile zitadel up
+#
+# Without an identity provider FALH starts anyway and says so: the database commands and
+# break-glass have to keep working when the provider is exactly what is broken.
 #
 # OpenBao stands in for HashiCorp Vault: it speaks the same API, so one driver covers both
 # and the free one is what runs in CI.
@@ -31,11 +35,18 @@ services:
       # other than next to the backup.
       FALH_MASTER_KEY: ZGV2ZWxvcG1lbnQtb25seS1rZXktMzItYnl0ZXMtMDA=
 
-      FALH_OIDC_ISSUER: ${FALH_OIDC_ISSUER:-http://keycloak:8080/realms/falh}
+      # Empty by default, so `docker compose up falh` gives a working server without an
+      # identity provider running. Pointing it at a service that only exists behind a
+      # profile would mean the plain form of the command simply fails to start.
+      #
+      # With a profile:
+      #   FALH_OIDC_ISSUER=http://keycloak:8080/realms/falh \
+      #   FALH_IDP_PRESET=keycloak docker compose --profile keycloak up
+      FALH_OIDC_ISSUER: ${FALH_OIDC_ISSUER:-}
       FALH_OIDC_ADMIN_CLIENT_ID: falh-admin
       FALH_OIDC_ADMIN_CLIENT_SECRET: falh-admin-secret
       FALH_OIDC_EXT_CLIENT_ID: falh-extension
-      FALH_IDP_PRESET: ${FALH_IDP_PRESET:-keycloak}
+      FALH_IDP_PRESET: ${FALH_IDP_PRESET:-}
 
       FALH_ROLE_OWNER_GROUPS: falh-owners
       FALH_ROLE_ADMIN_GROUPS: falh-admins

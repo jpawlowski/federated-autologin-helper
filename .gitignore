@@ -1,6 +1,7 @@
 # Build output
 /bin/
 /dist/
+extension/dist/
 *.crx
 *.xpi
 *.zip

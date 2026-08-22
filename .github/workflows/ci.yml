@@ -91,5 +91,29 @@ jobs:
           cache-dependency-path: extension/package-lock.json
       - run: npm ci
         working-directory: extension
+      - run: npm run lint
+        working-directory: extension
+      - run: npm test
+        working-directory: extension
       - run: npm run build
         working-directory: extension
+      - name: The store bundle must not carry the debugger permission
+        working-directory: extension
+        run: |
+          # A rejected listing is the least of it: the escalation level that needs this
+          # permission shows a visible banner, and no store build should be able to reach it.
+          for variant in chrome-store firefox-store; do
+            if grep -q '"debugger"' "dist/$variant/manifest.json"; then
+              echo "dist/$variant/manifest.json carries the debugger permission"
+              exit 1
+            fi
+          done
+      - name: The shipped bundle must not contain console calls
+        working-directory: extension
+        run: |
+          # A stray debug line printing a credential is exactly the accident this removes
+          # the possibility of.
+          if grep -qE 'console\.(log|warn|error|debug)' dist/chrome-store/*.js; then
+            echo "console calls survived the build"
+            exit 1
+          fi

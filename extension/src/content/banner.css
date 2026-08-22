@@ -1,0 +1,11 @@
+/* The banner's styles.
+   Loaded into a closed shadow root, so nothing here reaches the page and nothing in the
+   page reaches these rules. The reset is deliberate and total. */
+
+:host {
+  all: initial;
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 2147483647;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}

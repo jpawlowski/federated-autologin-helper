@@ -1,0 +1,235 @@
+// The decision layer: what to do when a page the policy names is opened.
+//
+// Phase 4 takes this as far as deciding and injecting. The flow itself — detection,
+// filling, the escalation ladder — arrives with the content script in the next phase.
+
+import { runtime, readManaged } from "../common/browser.js";
+import { hostOf, bestMatch } from "../common/policy.js";
+import { servers, resolveServer, rememberChoice } from "./servers.js";
+import { policyFor } from "./policy-sync.js";
+import { granted } from "./permissions.js";
+import { accessTokenFor, endSession } from "./auth.js";
+import { proofFor } from "./dpop.js";
+
+/** Per-tab flow state. Lives here, not in the page, so it survives navigation. */
+const tabs = new Map();
+
+/** Stops a tab being retried in a loop after something goes wrong. */
+const COOLDOWN_MS = 60_000;
+
+export async function onNavigation(tabId, url, frameId) {
+  const managed = await readManaged();
+  if (managed.killSwitch) return;
+
+  const host = hostOf(url);
+  if (!host) return;
+
+  const state = tabs.get(tabId);
+  if (state?.cooldownUntil > Date.now() && state.host === host) return;
+
+  const candidates = await candidatesFor(host);
+  if (candidates.length === 0) {
+    // The common case, and the important one: no match means no request, no record and
+    // no trace anywhere. Visiting an unconfigured site is invisible to every server.
+    tabs.delete(tabId);
+    return;
+  }
+
+  // The browser decides whether we may read this page at all, and it asks the person
+  // before the answer can change.
+  if ((await granted([host])).length === 0) {
+    tabs.set(tabId, { host, status: "needs-permission" });
+    return;
+  }
+
+  const resolved = await resolveServer(candidates, host);
+
+  tabs.set(tabId, {
+    host,
+    url,
+    frameId,
+    status: resolved.needsChoice ? "awaiting-server-choice" : "ready",
+    candidates: resolved.needsChoice ? candidates.map(describe) : undefined,
+    chosen: resolved.server ?? null,
+  });
+
+  await injectExecutor(tabId, frameId);
+}
+
+async function candidatesFor(host) {
+  const found = [];
+  for (const server of await servers()) {
+    const policy = await policyFor(server);
+    const entry = bestMatch(policy?.entries, host);
+    if (entry) found.push({ server, entry, policy });
+  }
+  return found;
+}
+
+function describe({ server, entry }) {
+  return {
+    id: server.id,
+    label: server.label ?? server.url,
+    approved: entry.approved,
+    mode: entry.mode,
+  };
+}
+
+async function injectExecutor(tabId, frameId) {
+  try {
+    await runtime.scripting.executeScript({
+      target: { tabId, frameIds: [frameId] },
+      files: ["content.js"],
+    });
+  } catch {
+    // A page the extension may not touch — a browser page, a store page — is not an
+    // error worth reporting.
+  }
+}
+
+/** Handles a message from a content script or the options page. */
+export async function handleMessage(message, sender) {
+  switch (message?.type) {
+    case "state":
+      return { ok: true, state: publicState(tabs.get(sender?.tab?.id)) };
+
+    case "choose-server":
+      return chooseServer(sender?.tab?.id, message.serverId, message.remember);
+
+    case "request-credentials":
+      return requestCredentials(sender?.tab?.id, message);
+
+    case "report":
+      return report(sender?.tab?.id, message);
+
+    case "cooldown": {
+      const state = tabs.get(sender?.tab?.id);
+      if (state) state.cooldownUntil = Date.now() + COOLDOWN_MS;
+      return { ok: true };
+    }
+
+    default:
+      return { ok: false, error: "unknown message" };
+  }
+}
+
+function publicState(state) {
+  if (!state) return null;
+  // Deliberately narrow: the content script runs in a page and is told what it needs to
+  // display, never anything about other servers or sessions.
+  return {
+    status: state.status,
+    host: state.host,
+    candidates: state.candidates,
+    server: state.chosen ? { label: state.chosen.server.label ?? state.chosen.server.url } : null,
+    mode: state.chosen?.entry?.mode,
+    approved: state.chosen?.entry?.approved ?? false,
+    profile: state.chosen?.entry?.flow ?? null,
+  };
+}
+
+async function chooseServer(tabId, serverId, remember) {
+  const state = tabs.get(tabId);
+  if (!state) return { ok: false, error: "no active page" };
+
+  const candidates = await candidatesFor(state.host);
+  const chosen = candidates.find((c) => c.server.id === serverId);
+  if (!chosen) return { ok: false, error: "that server no longer covers this site" };
+
+  state.chosen = chosen;
+  state.status = "ready";
+  state.candidates = undefined;
+
+  if (remember) await rememberChoice(state.host, serverId);
+  return { ok: true, state: publicState(state) };
+}
+
+/**
+ * Fetches a credential.
+ *
+ * Called only once the content script has confirmed a login form is present and its
+ * fields are empty. Asking earlier would mean holding a secret in memory while waiting
+ * for a page that may never present one.
+ */
+async function requestCredentials(tabId, message) {
+  const state = tabs.get(tabId);
+  if (!state?.chosen) return { ok: false, error: "no server selected for this page" };
+
+  const { server, entry } = state.chosen;
+  const token = await accessTokenFor(server);
+  if (!token) return { ok: false, error: "not signed in" };
+
+  const url = server.url.replace(/\/$/, "") + "/api/v1/credentials";
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `DPoP ${token}`,
+      DPoP: await proofFor(server.id, "POST", url, token),
+    },
+    body: JSON.stringify({
+      host: state.host,
+      url: state.url,
+      profile_id: entry.profile_id ?? "",
+    }),
+    // Nothing about a credential response may be reused from a cache.
+    cache: "no-store",
+  });
+
+  if (response.status === 401) {
+    const problem = await response.json().catch(() => ({}));
+    if (problem.error === "session_revoked") {
+      await endSession(server.id);
+      return { ok: false, error: "your session was ended; sign in again", terminal: true };
+    }
+    if (problem.error === "insufficient_user_authentication") {
+      return { ok: false, error: "this credential needs a stronger sign-in", stepUp: true };
+    }
+    return { ok: false, error: "not signed in" };
+  }
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    return { ok: false, error: problem.error_description ?? "the credential was refused" };
+  }
+
+  const credential = await response.json();
+  state.attemptId = credential.attempt_id;
+  state.credentialId = credential.credential_id;
+
+  return { ok: true, credential };
+}
+
+/** Passes an outcome back to the server that released the credential. */
+async function report(tabId, message) {
+  const state = tabs.get(tabId);
+  if (!state?.chosen) return { ok: true };
+
+  const { server } = state.chosen;
+  const token = await accessTokenFor(server);
+  if (!token) return { ok: true };
+
+  const url = server.url.replace(/\/$/, "") + "/api/v1/telemetry";
+  await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `DPoP ${token}`,
+      DPoP: await proofFor(server.id, "POST", url, token),
+    },
+    // Only what follows from a credential this server released. There is no way to
+    // report having merely seen a page, and no endpoint that would accept one.
+    body: JSON.stringify({
+      attempt_id: state.attemptId ?? "",
+      credential_id: state.credentialId ?? "",
+      profile_id: state.chosen.entry.profile_id ?? "",
+      outcome: message.outcome,
+      failure_reason: message.failureReason ?? "",
+      locator_ranks: message.locatorRanks ?? [],
+    }),
+    cache: "no-store",
+  }).catch(() => {
+    // Telemetry is best effort. Failing to report must never break a sign-in.
+  });
+
+  return { ok: true };
+}

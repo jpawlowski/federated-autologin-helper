@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Federated AutoLogin Helper</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <h1>Federated AutoLogin Helper</h1>
+
+  <section id="managed-notice" hidden>
+    <p class="notice">Some settings on this page are set by your organisation and cannot be changed here.</p>
+  </section>
+
+  <section>
+    <h2>Servers</h2>
+    <p class="lede">
+      Each server is independent: its own sign-in, its own key, its own list of sites.
+      Nothing is shared between them.
+    </p>
+    <table id="servers"><tbody></tbody></table>
+
+    <details id="add-server">
+      <summary>Add a server</summary>
+      <form id="add-form">
+        <label for="url">Server URL</label>
+        <input id="url" name="url" type="url" placeholder="https://falh.example.com" required>
+
+        <label for="issuer">Identity provider issuer</label>
+        <input id="issuer" name="issuer" type="url" required>
+
+        <label for="clientId">Client identifier</label>
+        <input id="clientId" name="clientId" required>
+
+        <label for="label">Display name (optional)</label>
+        <input id="label" name="label">
+
+        <button type="submit">Add</button>
+      </form>
+    </details>
+  </section>
+
+  <section>
+    <h2>Sites this extension can act on</h2>
+    <p class="lede">
+      Only these. Visiting anything else produces no network traffic and leaves no record
+      anywhere — the extension does not ask a server whether a site is covered, it already
+      knows.
+    </p>
+    <table id="sites"><tbody></tbody></table>
+    <p id="grant-row" hidden>
+      <button id="grant">Allow access to these sites</button>
+      <span class="hint">Your browser will ask you to confirm.</span>
+    </p>
+  </section>
+
+  <section id="refused-section" hidden>
+    <h2>Refused patterns</h2>
+    <p class="lede">
+      A server asked this extension to watch sites it will not watch. This is shown rather
+      than hidden, because a server sending patterns this broad is either misconfigured or
+      should not be trusted.
+    </p>
+    <table id="refused"><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>Remembered choices</h2>
+    <p class="lede">
+      Where more than one server holds credentials for a site, your choice is remembered
+      here. <strong>These never leave this browser</strong> — telling one server that
+      another also covers a site would be none of its business.
+    </p>
+    <table id="choices"><tbody></tbody></table>
+    <p><button id="forget-all" class="secondary">Forget all choices</button></p>
+  </section>
+</main>
+<script type="module" src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Federated AutoLogin Helper",
+  "version": "0.1.0",
+  "description": "Signs in to legacy web applications using credentials held centrally by your organisation.",
+
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "falh@example.org",
+      "strict_min_version": "128.0"
+    }
+  },
+
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+
+  "permissions": [
+    "storage",
+    "identity",
+    "scripting",
+    "webNavigation"
+  ],
+
+  "host_permissions": [],
+
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "properties": {
+    "servers": {
+      "title": "FALH servers",
+      "description": "Servers this browser may obtain credentials from. Configured by policy so that people in a managed fleet do not have to enter anything.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "title": "Server URL",
+            "description": "Base URL of the FALH server, for example https://falh.example.com",
+            "type": "string"
+          },
+          "label": {
+            "title": "Display name",
+            "description": "Shown in the banner when more than one server holds credentials for the same site.",
+            "type": "string"
+          },
+          "issuer": {
+            "title": "Identity provider issuer",
+            "type": "string"
+          },
+          "clientId": {
+            "title": "OIDC client identifier",
+            "description": "The public client registered for the extension.",
+            "type": "string"
+          },
+          "audience": {
+            "title": "API audience",
+            "type": "string"
+          }
+        },
+        "required": ["url", "issuer", "clientId"]
+      }
+    },
+    "defaultMode": {
+      "title": "Default sign-in mode",
+      "description": "Whether the banner signs in immediately or waits for a click. A server may narrow this further, never widen it.",
+      "type": "string",
+      "enum": ["immediate", "confirm"]
+    },
+    "killSwitch": {
+      "title": "Disable all automatic sign-in",
+      "description": "When true the extension does nothing at all. Intended for incident response.",
+      "type": "boolean"
+    }
+  }
+}

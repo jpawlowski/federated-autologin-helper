@@ -1,7 +1,10 @@
 package privacy_test
 
 import (
+	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -328,4 +331,105 @@ func containsAll(haystack string, needles ...string) bool {
 		}
 	}
 	return true
+}
+
+// Documentation that drifts from the code is worse than none: a data protection officer
+// reads the register, an operator reads the export, and the two disagreeing is discovered
+// at the worst possible moment.
+//
+// This walks the export and checks that every field it can produce is named in the
+// register, so adding a column without documenting it fails the build.
+func TestExportedFieldsAreAllDocumented(t *testing.T) {
+	t.Parallel()
+
+	db, fixed := newDB(t)
+	addPrincipal(t, db, "p1", fixed.Now())
+	addEventFor(t, db, "p1", "access", fixed.Now())
+	addAttempt(t, db, "p1", fixed.Now())
+	addBinding(t, db, "p1")
+	addPreference(t, db, "p1")
+	addExtSession(t, db, "p1", fixed.Now())
+
+	export, err := privacy.NewSubject(db.DB).Export(t.Context(), "p1")
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+
+	register, err := os.ReadFile(filepath.Join("..", "..", "docs", "en", "reference", "data-protection.md"))
+	if err != nil {
+		t.Fatalf("reading the data protection register: %v", err)
+	}
+	text := string(register)
+
+	// Fields whose names are self-evidently not personal data and would only clutter the
+	// register. Anything else must be named.
+	exempt := map[string]bool{
+		"generated_at":      true,
+		"roles_source":      true,
+		"created_at":        true,
+		"revoked_at":        true,
+		"revoked_reason":    true,
+		"roles_verified_at": true,
+	}
+
+	var missing []string
+	seen := map[string]bool{}
+
+	check := func(records []map[string]any) {
+		for _, record := range records {
+			for field := range record {
+				if exempt[field] || seen[field] {
+					continue
+				}
+				seen[field] = true
+				if !strings.Contains(text, "`"+field+"`") {
+					missing = append(missing, field)
+				}
+			}
+		}
+	}
+
+	check([]map[string]any{export.Principal})
+	check(export.Bindings)
+	check(export.Preferences)
+	check(export.Sessions)
+	check(export.Attempts)
+	check(export.AuditEvents)
+
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		t.Errorf("these fields are exported but not named in docs/en/reference/data-protection.md:\n  %s",
+			strings.Join(missing, "\n  "))
+	}
+}
+
+func addBinding(t *testing.T, db *store.DB, principalID string) {
+	t.Helper()
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO principal_bindings (id, principal_id, kind, issuer, subject, created_at)
+		VALUES (?, ?, 'oidc', 'https://idp', ?, '2026-01-01T00:00:00Z')`,
+		"b-"+principalID, principalID, "sub-"+principalID); err != nil {
+		t.Fatalf("adding a binding: %v", err)
+	}
+}
+
+func addPreference(t *testing.T, db *store.DB, principalID string) {
+	t.Helper()
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO user_preferences (principal_id, scope, host, mode, updated_at)
+		VALUES (?, 'host', 'app.intern', 'confirm', '2026-01-01T00:00:00Z')`, principalID); err != nil {
+		t.Fatalf("adding a preference: %v", err)
+	}
+}
+
+func addExtSession(t *testing.T, db *store.DB, principalID string, at time.Time) {
+	t.Helper()
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO ext_sessions (id, principal_id, dpop_jkt, refresh_handle_hash,
+		                          ext_id, ext_version, client_ip, created_at, last_used_at)
+		VALUES (?, ?, 'jkt', 'hash', 'ext', '1.0', '203.0.113.0/24', ?, ?)`,
+		"s-"+principalID, principalID,
+		at.UTC().Format(time.RFC3339Nano), at.UTC().Format(time.RFC3339Nano)); err != nil {
+		t.Fatalf("adding an extension session: %v", err)
+	}
 }

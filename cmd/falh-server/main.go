@@ -23,10 +23,14 @@ var version = "dev"
 func init() { app.Version = version }
 
 func main() {
+	// os.Exit skips deferred calls, so the signal handler is released explicitly on both
+	// paths rather than deferred.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
-	if err := run(ctx, os.Args[1:], os.Stdout); err != nil {
+	err := run(ctx, os.Args[1:], os.Stdout)
+	stop()
+
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "falh-server: %v\n", err)
 		os.Exit(1)
 	}

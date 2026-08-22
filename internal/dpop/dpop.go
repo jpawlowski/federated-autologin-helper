@@ -212,13 +212,21 @@ func parseKey(raw json.RawMessage) (*ecdsa.PublicKey, string, error) {
 		return nil, "", fmt.Errorf("%w: unreadable key coordinate", ErrInvalidProof)
 	}
 
-	key := &ecdsa.PublicKey{
-		Curve: elliptic.P256(),
-		X:     new(big.Int).SetBytes(x),
-		Y:     new(big.Int).SetBytes(y),
+	// Assembled through the uncompressed point encoding rather than by setting the
+	// coordinates directly. The parser validates the point itself, which is both
+	// stronger than a manual on-curve check and the only supported way to do this since
+	// Go deprecated raw coordinate access.
+	if len(x) > 32 || len(y) > 32 {
+		return nil, "", fmt.Errorf("%w: key coordinates are too long for P-256", ErrInvalidProof)
 	}
-	if !key.Curve.IsOnCurve(key.X, key.Y) {
-		return nil, "", fmt.Errorf("%w: the key is not a point on the curve", ErrInvalidProof)
+	point := make([]byte, 65)
+	point[0] = 4 // uncompressed
+	copy(point[1+32-len(x):33], x)
+	copy(point[33+32-len(y):], y)
+
+	key, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: the key is not a valid point on the curve", ErrInvalidProof)
 	}
 
 	return key, Thumbprint(k.Crv, k.X, k.Y), nil

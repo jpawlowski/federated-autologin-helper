@@ -51,7 +51,7 @@ func TestRedacted_MustNot_RevealTheValueWhenFormatted(t *testing.T) {
 	t.Parallel()
 
 	r := logging.Redact([]byte("correct horse battery staple"))
-	for _, got := range []string{fmt.Sprintf("%v", r), fmt.Sprintf("%s", r), fmt.Sprint(r)} {
+	for _, got := range []string{fmt.Sprintf("%v", r), r.String(), fmt.Sprint(r)} {
 		if strings.Contains(got, "correct horse") {
 			t.Errorf("formatting revealed the value: %q", got)
 		}

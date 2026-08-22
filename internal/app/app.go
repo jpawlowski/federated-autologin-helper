@@ -104,7 +104,7 @@ func Open(ctx context.Context, cfg *config.Config) (*App, error) {
 	src := clock.System()
 	app := &App{Config: cfg, Logger: logger, DB: db, Source: src}
 
-	if err := app.openSecretStore(ctx); err != nil {
+	if err := app.openSecretStore(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -288,7 +288,7 @@ func (a *App) openAPI() error {
 	return nil
 }
 
-func (a *App) openSecretStore(ctx context.Context) error {
+func (a *App) openSecretStore() error {
 	switch a.Config.SecretStore {
 	case "sqlite":
 		provider, err := a.openKeyProvider()

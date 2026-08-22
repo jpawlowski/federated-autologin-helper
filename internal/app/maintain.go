@@ -121,31 +121,44 @@ func report(out io.Writer, r *privacy.Result, before, after int64, dryRun bool) 
 
 // StartMaintenance runs the job nightly until the context is cancelled.
 //
-// The start time is jittered so that a fleet of deployments does not all begin at the
-// same instant, and an overlapping run is skipped rather than queued.
+// The start time is jittered so a fleet of deployments does not all begin at the same
+// instant, and a run that is still going when the next is due is skipped rather than
+// queued — a retention pass on a large database can outlast a day, and stacking them up
+// would make a slow deployment slower.
 func (a *App) StartMaintenance(ctx context.Context) {
+	// Buffered with one slot: holding it is what marks a run as in progress. A select
+	// on it skips rather than waits, which is the behaviour wanted here.
+	slot := make(chan struct{}, 1)
+
 	go func() {
-		// A random offset within the hour, drawn once per process.
-		initial := time.Duration(rand.IntN(3600)) * time.Second
+		// A random offset within the hour, drawn once per process. Ordinary randomness
+		// is right for jitter: nothing here is a secret.
+		initial := time.Duration(rand.IntN(3600)) * time.Second //nolint:gosec // jitter, not a secret
 		timer := time.NewTimer(initial)
 		defer timer.Stop()
 
-		running := false
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-timer.C:
 				timer.Reset(24 * time.Hour)
-				if running {
+
+				select {
+				case slot <- struct{}{}:
+				default:
 					a.Logger.Warn("skipping maintenance: the previous run has not finished")
 					continue
 				}
-				running = true
-				if err := a.Maintain(ctx, false, io.Discard); err != nil {
-					a.Logger.Error("maintenance failed", "error", err)
-				}
-				running = false
+
+				// In its own goroutine, so a long run does not delay the next tick
+				// past its schedule.
+				go func() {
+					defer func() { <-slot }()
+					if err := a.Maintain(ctx, false, io.Discard); err != nil {
+						a.Logger.Error("maintenance failed", "error", err)
+					}
+				}()
 			}
 		}
 	}()

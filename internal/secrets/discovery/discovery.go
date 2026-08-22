@@ -134,19 +134,19 @@ func (s *Service) Reconcile(ctx context.Context, found []secrets.DiscoveredItem)
 			return nil, err
 		}
 
-		state := existing.State
-
 		// The crux. A changed value does not appear here at all, because the hash does
 		// not cover values — so rotation is invisible and instantaneous. A changed
 		// entitlement does, and stops.
-		if existing.State == StateApproved && hash != existing.ApprovedEntitlement {
+		state := existing.State
+		switch {
+		case existing.State == StateApproved && hash != existing.ApprovedEntitlement:
 			state = StateChangePending
 			result.ChangePending++
-		} else if existing.State == StateStale {
+		case existing.State == StateStale:
 			// Back again after having gone missing.
 			state = StateNew
 			result.Returned++
-		} else {
+		default:
 			result.Unchanged++
 		}
 

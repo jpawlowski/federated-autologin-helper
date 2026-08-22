@@ -10,7 +10,7 @@ somebody.
 |---|---|
 | `falh_secret_backend_up` | Zero means sign-ins are failing everywhere. With an external backend this is the single most important signal, because nothing else looks wrong. |
 | `falh_owners_with_passkey` | Below two, one lost security key locks the deployment out permanently. Alert, do not merely graph. |
-| `falh_break_glass_signins_total` | Any increase means somebody bypassed the identity provider. Legitimate during an outage, and worth a question every other time. |
+| `falh_break_glass_signin_total` | Any increase means somebody bypassed the identity provider. Legitimate during an outage, and worth a question every other time. |
 | `falh_credentials_paused` | Each one is a stored secret that has gone stale. Unnoticed, it looks to users like the application is broken. |
 | `falh_database_size_bytes` | Compare against `FALH_DB_MAX_SIZE_MB`. Approaching it means retention is being outpaced. |
 
@@ -20,8 +20,8 @@ somebody.
 |---|---|
 | `falh_credentials_released_total` | Actual usage. A secret left the server for each one. |
 | `falh_credentials_denied_total` | Refusals. A steady rate is normal — people visit sites they are not entitled to. A jump usually means a group changed. |
-| `falh_signins_failed_total` | Reported by the extension. Rising alongside `falh_credentials_paused` means stale secrets; rising without it usually means an application was rebuilt. |
-| `falh_signins_undetermined_total` | A secret was released and no outcome ever arrived. A small number is ordinary; a large one suggests extensions are being closed mid-flow. |
+| `falh_signin_failed_total` | Reported by the extension. Rising alongside `falh_credentials_paused` means stale secrets; rising without it usually means an application was rebuilt. |
+| `falh_signin_undetermined_total` | A secret was released and no outcome ever arrived. A small number is ordinary; a large one suggests extensions are being closed mid-flow. |
 | `falh_rate_limited_total` | Sustained non-zero is worth investigating rather than raising the limit. |
 | `falh_table_rows` | Growth per table. `audit_log` outpacing the others means retention is too generous for the volume. |
 
@@ -52,7 +52,7 @@ decryption. If you find one, it is a bug and a serious one — please report it.
     summary: "Fewer than two owners can sign in locally; one lost key locks FALH out permanently"
 
 - alert: FALHBreakGlassUsed
-  expr: increase(falh_break_glass_signins_total[10m]) > 0
+  expr: increase(falh_break_glass_signin_total[10m]) > 0
   annotations:
     summary: "Somebody signed in to FALH bypassing the identity provider"
 

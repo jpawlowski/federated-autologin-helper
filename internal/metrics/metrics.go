@@ -77,17 +77,17 @@ func (e *Exporter) write(ctx context.Context, w http.ResponseWriter) {
 		"Credential requests refused, for any reason.",
 		e.counters.CredentialsDenied.Load())
 
-	counter(w, "falh_signins_succeeded_total",
+	counter(w, "falh_signin_succeeded_total",
 		"Sign-ins the extension reported as successful.",
 		e.counters.SignInsSucceeded.Load())
-	counter(w, "falh_signins_failed_total",
+	counter(w, "falh_signin_failed_total",
 		"Sign-ins the extension reported as failed.",
 		e.counters.SignInsFailed.Load())
-	counter(w, "falh_signins_undetermined_total",
+	counter(w, "falh_signin_undetermined_total",
 		"Sign-ins where no outcome ever arrived. A secret was released and what followed is unknown.",
 		e.counters.SignInsUndetermined.Load())
 
-	counter(w, "falh_break_glass_signins_total",
+	counter(w, "falh_break_glass_signin_total",
 		"Local sign-ins bypassing the identity provider. Any non-zero rate deserves attention.",
 		e.counters.BreakGlassSignIns.Load())
 	counter(w, "falh_rate_limited_total",

@@ -1,3 +1,7 @@
+// Package vault decides who may have which credential, and computes one-time codes.
+//
+// Despite the name it stores nothing: see internal/secrets for storage. What lives here is
+// the entitlement rule and the TOTP calculation, both of which run in memory only.
 package vault
 
 import (
@@ -88,7 +92,7 @@ func ValidatePattern(pattern string) error {
 		body, wildcard = suffix, true
 	}
 	if strings.Contains(body, "*") {
-		return fmt.Errorf("vault: %q has a wildcard other than a leading *.", pattern)
+		return fmt.Errorf("vault: %q has a wildcard somewhere other than the leading label", pattern)
 	}
 
 	labels := strings.Split(body, ".")

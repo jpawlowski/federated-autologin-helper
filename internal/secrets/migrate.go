@@ -8,6 +8,13 @@ import (
 	"io"
 )
 
+// referenceColumns are the only columns a migration may write.
+var referenceColumns = map[string]bool{
+	"username_ref":  true,
+	"password_ref":  true,
+	"totp_seed_ref": true,
+}
+
 // MigrationResult reports what a migration did.
 type MigrationResult struct {
 	Examined int
@@ -129,8 +136,14 @@ func move(ctx context.Context, db *sql.DB, from, to SecretStore, credentialID, c
 	}
 	zero(check)
 
-	if _, err := db.ExecContext(ctx,
-		"UPDATE credentials SET "+column+" = ? WHERE id = ?", written.String(), credentialID); err != nil {
+	// The column comes from a fixed set inside this package, but interpolating any name
+	// into SQL deserves an explicit gate rather than an assumption about the caller.
+	if !referenceColumns[column] {
+		return fmt.Errorf("refusing to update the unexpected column %q", column)
+	}
+	// The column is gated by referenceColumns above; the value is still a parameter.
+	query := "UPDATE credentials SET " + column + " = ? WHERE id = ?" //nolint:gosec // column gated above
+	if _, err := db.ExecContext(ctx, query, written.String(), credentialID); err != nil {
 		return fmt.Errorf("updating the reference: %w", err)
 	}
 

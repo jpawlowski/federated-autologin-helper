@@ -1,3 +1,8 @@
+// Package config loads and validates the runtime configuration.
+//
+// Every setting is an environment variable prefixed FALH_, and every one is documented in
+// docs/en/reference/configuration.md — a test parses this file and fails the build when a
+// variable is read here but missing there.
 package config
 
 import (
@@ -208,7 +213,9 @@ func Load(getenv func(string) string) (*Config, error) {
 	// Parse failures and validation failures are reported together. Surfacing them in
 	// two rounds would make an operator restart, fix, and restart again to discover the
 	// rest, which is exactly the experience this is meant to avoid.
-	problems := append(e.problems, cfg.validate()...)
+	problems := make([]string, 0, len(e.problems))
+	problems = append(problems, e.problems...)
+	problems = append(problems, cfg.validate()...)
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("config:\n  - %s", strings.Join(problems, "\n  - "))
 	}

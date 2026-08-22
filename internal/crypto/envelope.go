@@ -1,3 +1,7 @@
+// Package crypto implements envelope encryption for stored secrets.
+//
+// Each secret gets its own data key, wrapped by a KeyProvider, so rotating the key that
+// protects them rewraps data keys rather than re-encrypting the vault. See ADR 0003.
 package crypto
 
 import (
@@ -147,7 +151,7 @@ func (e *Envelope) Open(ctx context.Context, aad AAD, sealed *Sealed) ([]byte, e
 	if err != nil {
 		// A damaged wrapped key can unwrap to the wrong length. That is an
 		// authentication failure, not a configuration problem.
-		return nil, fmt.Errorf("%w: %v", ErrAuthentication, err)
+		return nil, fmt.Errorf("%w: %w", ErrAuthentication, err)
 	}
 	if len(sealed.Nonce) != aead.NonceSize() {
 		return nil, fmt.Errorf("%w: nonce has the wrong length", ErrAuthentication)

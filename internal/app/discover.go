@@ -19,7 +19,8 @@ func (a *App) StartDiscovery(ctx context.Context) {
 	go func() {
 		// A short jittered delay before the first pass, so a restart does not hit the
 		// vault at the same instant as everything else coming up with it.
-		timer := time.NewTimer(time.Duration(rand.IntN(60)) * time.Second)
+		// Ordinary randomness is right for jitter: nothing here is a secret.
+		timer := time.NewTimer(time.Duration(rand.IntN(60)) * time.Second) //nolint:gosec // jitter, not a secret
 		defer timer.Stop()
 
 		for {

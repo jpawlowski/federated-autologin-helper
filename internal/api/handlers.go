@@ -98,7 +98,7 @@ func (s *Server) handleSessionCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.writeJSON(w, http.StatusOK, sessionResponse{
+	s.writeJSON(w, sessionResponse{
 		AccessToken:   grant.AccessToken,
 		TokenType:     "DPoP",
 		ExpiresIn:     grant.ExpiresIn,
@@ -146,7 +146,7 @@ func (s *Server) handleSessionRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.writeJSON(w, http.StatusOK, sessionResponse{
+	s.writeJSON(w, sessionResponse{
 		AccessToken:   grant.AccessToken,
 		TokenType:     "DPoP",
 		ExpiresIn:     grant.ExpiresIn,
@@ -218,7 +218,7 @@ func (s *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", etag)
-	s.writeJSON(w, http.StatusOK, body)
+	s.writeJSON(w, body)
 }
 
 func (s *Server) policyFor(r *http.Request, groups []string, subject string) ([]policyEntry, error) {
@@ -249,7 +249,9 @@ func (s *Server) policyFor(r *http.Request, groups []string, subject string) ([]
 		if err := rows.Scan(&e.Host, &e.ProfileID, &e.Mode, &approved, &flow, &group, &user); err != nil {
 			return nil, err
 		}
-		if !(user != "" && user == subject) && !(group != "" && held[group]) {
+		personal := user != "" && user == subject
+		viaGroup := group != "" && held[group]
+		if !personal && !viaGroup {
 			continue
 		}
 		// A pattern the server would not accept must not be handed to the extension
@@ -387,7 +389,7 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 		body.OTPValidForSeconds = int(released.OTP.ValidFor.Seconds())
 	}
 
-	s.writeJSON(w, http.StatusOK, body)
+	s.writeJSON(w, body)
 }
 
 func (s *Server) denyAttempt(r *http.Request, w http.ResponseWriter, attemptID string, sc *sessionContext, host, clientIP string, cause error) {

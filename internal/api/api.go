@@ -232,10 +232,12 @@ func (s *Server) fail(w http.ResponseWriter, status int, code, description strin
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": code, "error_description": description})
 }
 
-func (s *Server) writeJSON(w http.ResponseWriter, status int, body any) {
+// writeJSON writes a successful response. Failures go through fail, which sets the
+// status and the error shape together.
+func (s *Server) writeJSON(w http.ResponseWriter, body any) {
 	httpx.NoStore(w)
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
+	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(body); err != nil {
 		s.deps.Logger.Error("writing a response", "error", err)
 	}

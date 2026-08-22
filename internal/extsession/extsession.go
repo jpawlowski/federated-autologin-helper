@@ -296,7 +296,9 @@ func (m *Manager) NeedsRevalidation(ctx context.Context, sessionID string) (bool
 	}
 	at, err := time.Parse(time.RFC3339Nano, last.String)
 	if err != nil {
-		return true, nil
+		// A timestamp we cannot read means we do not know when membership was last
+		// checked, and the safe answer to that is to check again.
+		return true, nil //nolint:nilerr // answering in the fail-safe direction
 	}
 	return m.clock.Now().UTC().Sub(at) > m.opts.RevalidateAfter, nil
 }

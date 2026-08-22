@@ -1,3 +1,7 @@
+// Package store provides SQLite access, the embedded migration runner and backup.
+//
+// auto_vacuum is set at creation and cannot be changed afterwards without a full VACUUM,
+// which is why it belongs here rather than in an operational task. See ADR 0004.
 package store
 
 import (

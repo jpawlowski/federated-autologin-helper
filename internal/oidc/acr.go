@@ -1,3 +1,8 @@
+// Package oidc handles everything to do with the identity provider: discovery, token
+// verification, claim extraction, authentication strength, provider presets and logout.
+//
+// There are no per-provider code paths. Differences between the five supported providers
+// are expressed as configuration, which is what keeps a sixth from needing new code.
 package oidc
 
 import (

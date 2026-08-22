@@ -1,0 +1,51 @@
+{
+  "_comment": [
+    "Reverse-proxied applications. Point FALH_PROXY_CONFIG at this file to enable the mode;",
+    "leaving it unset keeps the mode off, which is the default.",
+    "",
+    "This is the only arrangement where the password never reaches the browser, and so the",
+    "only one that closes the residual risk described in SECURITY.md. It costs a per-",
+    "application sign-in flow and cannot handle applications that sign in through",
+    "JavaScript — for those, the extension is the answer.",
+    "",
+    "Use it for the handful of applications where the password genuinely must not leave",
+    "the server, not as a replacement for the extension."
+  ],
+
+  "apps": [
+    {
+      "name": "legacy-erp",
+
+      "_comment_upstream": "Where the application actually lives.",
+      "upstream": "http://erp.intern:8080",
+
+      "_comment_mount": "Where FALH serves it. Users go to https://falh.example.com/erp/",
+      "mount": "/erp",
+
+      "login_path": "/login",
+
+      "_comment_success_path": [
+        "Where a successful sign-in lands. Required: without it a refused password is",
+        "indistinguishable from a successful sign-in, and the user gets an unexplained loop."
+      ],
+      "success_path": "/dashboard",
+
+      "_comment_host_pattern": "Matches the stored credential, exactly as in the vault.",
+      "host_pattern": "erp.intern",
+
+      "_comment_fields": [
+        "Left out, the sign-in form is parsed and the fields inferred, which works often",
+        "enough to be the default. Name them explicitly where it does not."
+      ],
+      "username_field": "",
+      "password_field": "",
+      "totp_field": "",
+
+      "_comment_session_ttl": [
+        "How long an upstream session is reused before signing in again. Too short and",
+        "the application sees repeated sign-ins that look like a brute-force attempt."
+      ],
+      "session_ttl": "30m"
+    }
+  ]
+}

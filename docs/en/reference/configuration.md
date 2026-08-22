@@ -222,6 +222,24 @@ password, no recovery code. See
 broken security key would lock the deployment out permanently. The interface warns
 continuously below that floor.
 
+## Reverse proxy mode
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_PROXY_CONFIG` | *(none)* | Path to a file describing proxied applications. Unset keeps the mode off, which is the default. |
+
+This is the only arrangement where the password never reaches the browser, and therefore
+the only one that closes the residual risk described in
+[SECURITY.md](../../../SECURITY.md). FALH signs in to the application server-side and hands
+the browser only the application's own session cookie.
+
+It costs a per-application sign-in flow, and it cannot handle applications that sign in
+through JavaScript — there is no browser on the server to run it — nor those emitting
+absolute URLs to their own host. Use it for the handful of applications where the password
+genuinely must not leave the server; the extension remains the general answer.
+
+See [`deploy/examples/proxy.json`](../../../deploy/examples/proxy.json).
+
 ## Logging
 
 | Variable | Default | Meaning |

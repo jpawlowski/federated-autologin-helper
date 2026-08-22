@@ -104,6 +104,10 @@ type Config struct {
 	BreakGlassRoleMaxAge     time.Duration
 	BreakGlassFourEyes       bool
 
+	// ProxyConfigPath points at the file describing reverse-proxied applications. Empty
+	// means the mode is off, which is the default.
+	ProxyConfigPath string
+
 	// Logging
 	LogLevel  string
 	LogFormat string
@@ -190,6 +194,8 @@ func Load(getenv func(string) string) (*Config, error) {
 		BreakGlassAllowedCIDRs:   e.list("BREAKGLASS_ALLOWED_CIDRS"),
 		BreakGlassRoleMaxAge:     e.dur("BREAKGLASS_ROLE_MAX_AGE", 30*24*time.Hour),
 		BreakGlassFourEyes:       e.boolVal("BREAKGLASS_FOUR_EYES", false),
+
+		ProxyConfigPath: e.str("PROXY_CONFIG", ""),
 
 		LogLevel:  e.str("LOG_LEVEL", "info"),
 		LogFormat: e.str("LOG_FORMAT", "json"),

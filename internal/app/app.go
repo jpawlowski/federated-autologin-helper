@@ -25,6 +25,7 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/metrics"
 	"github.com/jpawlowski/federated-autologin-helper/internal/oidc"
 	"github.com/jpawlowski/federated-autologin-helper/internal/principal"
+	"github.com/jpawlowski/federated-autologin-helper/internal/proxy"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/bitwardenstore"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/discovery"
@@ -60,6 +61,7 @@ type App struct {
 	Provider   *oidc.Provider
 	Resolver   *httpx.ClientIPResolver
 
+	proxies     []*proxy.Proxy
 	Metrics     *metrics.Exporter
 	Counters    *metrics.Counters
 	ExtSessions *extsession.Manager

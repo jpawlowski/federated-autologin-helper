@@ -52,6 +52,7 @@ func (a *App) Maintain(ctx context.Context, dryRun bool, out io.Writer) error {
 		if swept, err := a.ExtSessions.Sweep(ctx); err == nil {
 			result.SessionsSwept += swept
 		}
+		result.SessionsSwept += int64(a.SweepProxySessions())
 
 		// Orphaned ciphertext is dead weight and needless exposure.
 		if a.SQLiteStore != nil {

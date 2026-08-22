@@ -94,6 +94,10 @@ func (a *App) Serve(ctx context.Context) error {
 	})
 	apiServer.Routes(mux)
 
+	if err := a.MountProxies(ctx, mux); err != nil {
+		return err
+	}
+
 	handler := httpx.Chain(mux,
 		httpx.Recover(a.Logger),
 		httpx.SecurityHeaders,

@@ -10,12 +10,15 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/jpawlowski/federated-autologin-helper/internal/audit"
 	"github.com/jpawlowski/federated-autologin-helper/internal/breakglass"
 	"github.com/jpawlowski/federated-autologin-helper/internal/clock"
 	"github.com/jpawlowski/federated-autologin-helper/internal/config"
 	"github.com/jpawlowski/federated-autologin-helper/internal/crypto"
+	"github.com/jpawlowski/federated-autologin-helper/internal/dpop"
+	"github.com/jpawlowski/federated-autologin-helper/internal/extsession"
 	"github.com/jpawlowski/federated-autologin-helper/internal/httpx"
 	"github.com/jpawlowski/federated-autologin-helper/internal/i18n"
 	"github.com/jpawlowski/federated-autologin-helper/internal/logging"
@@ -26,6 +29,7 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/sqlitestore"
 	"github.com/jpawlowski/federated-autologin-helper/internal/session"
 	"github.com/jpawlowski/federated-autologin-helper/internal/store"
+	"github.com/jpawlowski/federated-autologin-helper/internal/vault"
 )
 
 // App holds the assembled runtime.
@@ -42,6 +46,11 @@ type App struct {
 	Recorder   *audit.Recorder
 	Provider   *oidc.Provider
 	Resolver   *httpx.ClientIPResolver
+
+	ExtSessions *extsession.Manager
+	DPoP        *dpop.Verifier
+	Vault       *vault.Resolver
+	RateLimiter *httpx.RateLimiter
 
 	// Secrets is the configured backend. SQLiteStore is set only when that backend is
 	// in use; rotation and garbage collection are specific to it.
@@ -95,6 +104,11 @@ func Open(ctx context.Context, cfg *config.Config) (*App, error) {
 			_ = db.Close()
 			return nil, err
 		}
+	}
+
+	if err := app.openAPI(); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 
 	return app, nil
@@ -226,6 +240,23 @@ func (a *App) oidcSettings() (oidc.Settings, error) {
 		AdminMaxAge: a.Config.AdminMaxAge,
 		RedirectURL: strings.TrimRight(a.Config.PublicURL, "/") + "/admin/callback",
 	}, nil
+}
+
+// openAPI wires the pieces the extension talks to. It runs after the secret store,
+// because credential release needs it.
+func (a *App) openAPI() error {
+	sessions, err := extsession.NewManager(a.DB.DB, a.Source, extsession.Options{})
+	if err != nil {
+		return err
+	}
+	a.ExtSessions = sessions
+	a.DPoP = dpop.NewVerifier(a.Source.Clock, time.Minute)
+	a.Vault = vault.NewResolver(a.DB.DB, a.Secrets, a.Source.Clock)
+
+	// Generous for ordinary use, tight enough that scripted extraction is slow and
+	// noisy. Crossing the alert threshold repeatedly is itself recorded.
+	a.RateLimiter = httpx.NewRateLimiter(a.Source.Clock, 60, time.Second, 20)
+	return nil
 }
 
 func (a *App) openSecretStore(ctx context.Context) error {

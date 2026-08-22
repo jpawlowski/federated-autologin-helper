@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jpawlowski/federated-autologin-helper/internal/admin"
+	"github.com/jpawlowski/federated-autologin-helper/internal/api"
 	"github.com/jpawlowski/federated-autologin-helper/internal/httpx"
 )
 
@@ -68,6 +69,23 @@ func (a *App) Serve(ctx context.Context) error {
 	if err := adminServer.Routes(mux); err != nil {
 		return err
 	}
+
+	apiServer := api.New(api.Deps{
+		DB:             a.DB.DB,
+		Logger:         a.Logger,
+		Source:         a.Source,
+		Sessions:       a.ExtSessions,
+		Principals:     a.Principals,
+		Resolver:       a.Vault,
+		Recorder:       a.Recorder,
+		DPoP:           a.DPoP,
+		Provider:       a.Provider,
+		ClientIP:       a.Resolver,
+		RateLimiter:    a.RateLimiter,
+		AllowedOrigins: a.Config.ExtensionOrigins,
+		PublicURL:      a.Config.PublicURL,
+	})
+	apiServer.Routes(mux)
 
 	handler := httpx.Chain(mux,
 		httpx.Recover(a.Logger),

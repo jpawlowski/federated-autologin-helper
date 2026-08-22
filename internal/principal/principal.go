@@ -184,12 +184,13 @@ func (s *Store) create(ctx context.Context, id Identity, roles RoleSet, now time
 	}
 
 	rolesJSON, _ := json.Marshal(roles.Strings())
+	groupsJSON, _ := json.Marshal(id.Groups)
 	if _, err := s.db.ExecContext(ctx, `
 		INSERT INTO principals
-			(id, display_name, email, roles_source, cached_roles_json, roles_verified_at,
-			 last_seen_at, last_acr, last_amr, surrogate_id, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		pid, id.DisplayName, id.Email, source, string(rolesJSON), ts(now),
+			(id, display_name, email, roles_source, cached_roles_json, last_groups_json,
+			 roles_verified_at, last_seen_at, last_acr, last_amr, surrogate_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		pid, id.DisplayName, id.Email, source, string(rolesJSON), string(groupsJSON), ts(now),
 		ts(now), id.ACR, id.AMR, "anon-"+surrogate, ts(now),
 	); err != nil {
 		return "", fmt.Errorf("principal: creating: %w", err)
@@ -199,12 +200,14 @@ func (s *Store) create(ctx context.Context, id Identity, roles RoleSet, now time
 
 func (s *Store) refresh(ctx context.Context, pid string, id Identity, roles RoleSet, now time.Time) error {
 	rolesJSON, _ := json.Marshal(roles.Strings())
+	groupsJSON, _ := json.Marshal(id.Groups)
 	if _, err := s.db.ExecContext(ctx, `
 		UPDATE principals
-		SET display_name = ?, email = ?, cached_roles_json = ?, roles_verified_at = ?,
-		    last_seen_at = ?, last_acr = ?, last_amr = ?
+		SET display_name = ?, email = ?, cached_roles_json = ?, last_groups_json = ?,
+		    roles_verified_at = ?, last_seen_at = ?, last_acr = ?, last_amr = ?
 		WHERE id = ?`,
-		id.DisplayName, id.Email, string(rolesJSON), ts(now), ts(now), id.ACR, id.AMR, pid,
+		id.DisplayName, id.Email, string(rolesJSON), string(groupsJSON),
+		ts(now), ts(now), id.ACR, id.AMR, pid,
 	); err != nil {
 		return fmt.Errorf("principal: refreshing: %w", err)
 	}

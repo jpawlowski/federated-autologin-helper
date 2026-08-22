@@ -49,6 +49,9 @@ type Config struct {
 	DatabaseMaxSizeMB        int
 	AuditStoreIP             string
 
+	// Extension
+	ExtensionOrigins []string
+
 	// Identity provider
 	OIDCIssuer            string
 	OIDCAdminClientID     string
@@ -122,6 +125,8 @@ func Load(getenv func(string) string) (*Config, error) {
 		UserInactivityDays:       e.intVal("USER_INACTIVITY_DAYS", 180),
 		DatabaseMaxSizeMB:        e.intVal("DB_MAX_SIZE_MB", 0),
 		AuditStoreIP:             e.str("AUDIT_STORE_IP", "truncated"),
+
+		ExtensionOrigins: e.list("EXTENSION_ORIGINS"),
 
 		OIDCIssuer:            e.str("OIDC_ISSUER", ""),
 		OIDCAdminClientID:     e.str("OIDC_ADMIN_CLIENT_ID", ""),

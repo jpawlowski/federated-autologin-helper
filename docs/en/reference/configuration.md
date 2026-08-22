@@ -68,6 +68,16 @@ rare, important entries. Size trimming never touches security events.
 These figures are defaults, not advice. The retention period is a matter for your data
 protection officer and, in a workplace deployment, for the works council.
 
+## Extension
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_EXTENSION_ORIGINS` | *(none)* | Comma-separated extension origins permitted to call the API, such as `chrome-extension://<id>` and `moz-extension://<uuid>`. Only your own builds belong here. Note there are two identifiers, one for the store build and one for the self-hosted build; register whichever you deploy. |
+
+Cookies are never used for the API, so `Access-Control-Allow-Credentials` stays off. The
+bearer token and its proof of possession are the whole authentication, which is precisely
+the ambient authority this avoids.
+
 ## Identity provider
 
 Every endpoint comes from the discovery document; nothing is hard-coded. A capability the

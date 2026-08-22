@@ -200,6 +200,37 @@ func (p *Provider) Exchange(ctx context.Context, code, codeVerifier, nonce strin
 	return p.identityFrom(idToken.Subject, claims)
 }
 
+// VerifyIDToken checks a token the extension obtained itself through PKCE.
+//
+// The extension runs its own flow against the identity provider, so what arrives here is
+// already signed by the provider; this confirms that, and confirms it was issued to our
+// public client rather than to some other application the user also uses.
+func (p *Provider) VerifyIDToken(ctx context.Context, raw string) (*Identity, error) {
+	audience := p.settings.ExtensionClientID
+	if audience == "" {
+		return nil, errors.New("oidc: no extension client is configured")
+	}
+
+	verifier := p.provider.Verifier(&gooidc.Config{ClientID: audience})
+	token, err := verifier.Verify(ctx, raw)
+	if err != nil {
+		return nil, fmt.Errorf("oidc: verifying the extension token: %w", err)
+	}
+
+	var claims map[string]any
+	if err := token.Claims(&claims); err != nil {
+		return nil, fmt.Errorf("oidc: reading token claims: %w", err)
+	}
+
+	// With more than one audience the token was minted for several parties, and only
+	// the authorised party tells us which one asked for it.
+	if azp, ok := claims["azp"].(string); ok && azp != "" && azp != audience {
+		return nil, fmt.Errorf("oidc: the token was issued to %q, not to the configured extension client", azp)
+	}
+
+	return p.identityFrom(token.Subject, claims)
+}
+
 // Identity is a verified sign-in.
 type Identity struct {
 	Issuer        string

@@ -32,6 +32,44 @@ Keep that generated key. Losing it makes every locally stored secret unreadable,
 the server refuses to start against a database created with a different one — by design,
 because the alternative is an unexplained failure during a sign-in much later.
 
+## The whole thing in a browser
+
+```bash
+make dev                                    # FALH on :8080, three demo applications
+make ext                                    # bundles, including dist/*-dev
+```
+
+Load the **development** bundle, not one of the others:
+
+- Chrome or Edge: `chrome://extensions`, developer mode on, *Load unpacked*, pick
+  `extension/dist/chrome-dev`.
+- Firefox: `about:debugging` → *This Firefox* → *Load Temporary Add-on*, pick any file in
+  `extension/dist/firefox-dev`.
+
+It has to be that one. Everything that ships asks only for `https://` origins, on purpose,
+and the local stack is plain http on localhost — a shipped bundle simply cannot be granted
+access to it, and the symptom is an enrollment page that offers installation instructions
+to somebody who already has the extension.
+
+The Chrome development bundle also pins its identifier, which is why
+`FALH_EXTENSION_ID_CHROME` is already filled in for you in `deploy/docker-compose.yml`. If
+that pairing ever breaks, the enrollment page falls back to the Firefox instructions —
+correct behaviour, and a useful hint about what is wrong.
+
+Then, with an identity provider running (`--profile keycloak`), open:
+
+```
+http://localhost:8080/enrol?app=<credential-id>
+```
+
+which is what a portal tile points at. Without the extension you get the installation
+steps; with it configured you are taken straight to the application. To watch the first
+run, remove the server on the extension's options page and reload.
+
+`ORGANISATION_LABEL` and the discovery document are visible at
+`http://localhost:8080/.well-known/falh-configuration` — that is what the extension reads
+to configure itself from an address alone.
+
 ## Inspecting the database
 
 ```bash

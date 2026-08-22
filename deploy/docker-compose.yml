@@ -48,6 +48,12 @@ services:
       FALH_OIDC_EXT_CLIENT_ID: falh-extension
       FALH_IDP_PRESET: ${FALH_IDP_PRESET:-}
 
+      # The enrollment page links straight into the extension's own setup page, which
+      # needs the identifier. Pinned by the dev bundle's manifest key, so this stays true
+      # on every machine. Firefox has no counterpart: its identifier is random per profile.
+      FALH_ORGANISATION_LABEL: FALH development
+      FALH_EXTENSION_ID_CHROME: iclmaeignbocnggidccllnhdibpojnnb
+
       FALH_ROLE_OWNER_GROUPS: falh-owners
       FALH_ROLE_ADMIN_GROUPS: falh-admins
       FALH_ROLE_AUDITOR_GROUPS: falh-auditors

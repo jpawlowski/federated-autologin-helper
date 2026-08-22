@@ -18,6 +18,7 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/config"
 	"github.com/jpawlowski/federated-autologin-helper/internal/crypto"
 	"github.com/jpawlowski/federated-autologin-helper/internal/dpop"
+	"github.com/jpawlowski/federated-autologin-helper/internal/enrol"
 	"github.com/jpawlowski/federated-autologin-helper/internal/extsession"
 	"github.com/jpawlowski/federated-autologin-helper/internal/httpx"
 	"github.com/jpawlowski/federated-autologin-helper/internal/i18n"
@@ -78,6 +79,7 @@ type App struct {
 	// that can enumerate what they hold.
 	Discoverable secrets.DiscoverableStore
 	Discovery    *discovery.Service
+	Enrol        *enrol.Service
 }
 
 // Open assembles everything from configuration and runs migrations.
@@ -282,6 +284,8 @@ func (a *App) openAPI() error {
 	// Generous for ordinary use, tight enough that scripted extraction is slow and
 	// noisy. Crossing the alert threshold repeatedly is itself recorded.
 	a.RateLimiter = httpx.NewRateLimiter(a.Source.Clock, 60, time.Second, 20)
+
+	a.Enrol = enrol.NewService(a.DB.DB, a.Source, a.Vault)
 
 	a.Counters = &metrics.Counters{}
 	a.Metrics = metrics.NewExporter(a.DB.DB, a.Counters, a.Config.DatabasePath, Version, a.Config.SecretStore)

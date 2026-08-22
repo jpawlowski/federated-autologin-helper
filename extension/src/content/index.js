@@ -8,6 +8,10 @@ import { runtime } from "../common/browser.js";
 import { execute, collectedRanks } from "./executor.js";
 import * as banner from "./banner.js";
 
+// Answering the enrollment page is a side effect of being injected on a FALH origin. It
+// registers a listener and otherwise does nothing.
+import "./handshake.js";
+
 if (!globalThis.__falhExecutorLoaded) {
   globalThis.__falhExecutorLoaded = true;
   start().catch(() => {

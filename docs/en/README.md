@@ -7,6 +7,7 @@ Setting FALH up and running it day to day.
 - [Installation](admin/installation.md)
 - [Configuration](admin/configuration.md)
 - [Identity provider setup](admin/idp/README.md) — Keycloak, Microsoft Entra ID, Authentik, Authelia, Zitadel
+- [Setting people up from your application portal](admin/enrolment.md)
 - [Managing credentials](admin/credentials.md)
 - [Login profiles and the learning mode](admin/login-profiles.md)
 - [Roles and access](admin/roles-and-access.md)

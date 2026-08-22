@@ -76,6 +76,15 @@ type Config struct {
 	// Extension
 	ExtensionOrigins []string
 
+	// ExtensionIDChrome lets the enrollment page link into the extension's own setup
+	// page. Firefox needs no counterpart: its moz-extension:// UUID is random per
+	// profile, so no page can construct it.
+	ExtensionIDChrome string
+
+	// OrganisationLabel names the organisation in the extension's confirmation, so
+	// somebody being asked to add a server can see whose it is.
+	OrganisationLabel string
+
 	// Identity provider
 	OIDCIssuer            string
 	OIDCAdminClientID     string
@@ -170,7 +179,9 @@ func Load(getenv func(string) string) (*Config, error) {
 		DatabaseMaxSizeMB:        e.intVal("DB_MAX_SIZE_MB", 0),
 		AuditStoreIP:             e.str("AUDIT_STORE_IP", "truncated"),
 
-		ExtensionOrigins: e.list("EXTENSION_ORIGINS"),
+		ExtensionOrigins:  e.list("EXTENSION_ORIGINS"),
+		ExtensionIDChrome: e.str("EXTENSION_ID_CHROME", ""),
+		OrganisationLabel: e.str("ORGANISATION_LABEL", ""),
 
 		OIDCIssuer:            e.str("OIDC_ISSUER", ""),
 		OIDCAdminClientID:     e.str("OIDC_ADMIN_CLIENT_ID", ""),

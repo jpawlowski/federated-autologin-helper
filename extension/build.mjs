@@ -24,6 +24,7 @@ const entryPoints = {
   background: "src/background/index.js",
   content: "src/content/index.js",
   options: "src/options/options.js",
+  enrol: "src/options/enrol.js",
 };
 
 async function buildTarget(target) {
@@ -67,6 +68,7 @@ async function buildTarget(target) {
 
   await cp("src/options/options.html", join(outDir, "options.html"));
   await cp("src/options/options.css", join(outDir, "options.css"));
+  await cp("src/options/enrol.html", join(outDir, "enrol.html"));
   await cp("src/content/banner.css", join(outDir, "banner.css"));
   await cp("managed_schema.json", join(outDir, "managed_schema.json"));
 

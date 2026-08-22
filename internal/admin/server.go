@@ -25,6 +25,7 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/audit"
 	"github.com/jpawlowski/federated-autologin-helper/internal/breakglass"
 	"github.com/jpawlowski/federated-autologin-helper/internal/clock"
+	"github.com/jpawlowski/federated-autologin-helper/internal/enrol"
 	"github.com/jpawlowski/federated-autologin-helper/internal/httpx"
 	"github.com/jpawlowski/federated-autologin-helper/internal/i18n"
 	"github.com/jpawlowski/federated-autologin-helper/internal/oidc"
@@ -58,6 +59,19 @@ type Deps struct {
 	SecretStoreName string
 	KeyProviderName string
 	DatabasePath    string
+
+	// Enrol handles arriving from an application portal.
+	Enrol *enrol.Service
+
+	// PublicURL and OrganisationLabel appear in the public configuration document, so
+	// that somebody being asked to add a server can see whose it is.
+	PublicURL         string
+	OrganisationLabel string
+
+	// ExtensionIDs lets the enrollment page link into the extension's own setup page
+	// where the browser allows it. Firefox has no entry: its moz-extension:// UUID is
+	// random per profile, so no page can construct one.
+	ExtensionIDs map[string]string
 }
 
 // Server serves the administration interface.
@@ -88,6 +102,10 @@ func ParseTemplates(catalogue *i18n.Catalogue) (map[string]*template.Template, e
 		"profiles", "usage", "users", "security",
 	}
 
+	// Pages rendered without the administration layout: somebody arriving from a portal
+	// tile is not necessarily an administrator and should not be shown that furniture.
+	standalonePages := []string{"login", "enrol"}
+
 	out := make(map[string]*template.Template, len(pages)+1)
 	for _, name := range pages {
 		t, err := template.New(name).Funcs(funcs).ParseFS(web.Templates,
@@ -98,11 +116,13 @@ func ParseTemplates(catalogue *i18n.Catalogue) (map[string]*template.Template, e
 		out[name] = t
 	}
 
-	standalone, err := template.New("login").Funcs(funcs).ParseFS(web.Templates, "templates/login.html")
-	if err != nil {
-		return nil, fmt.Errorf("admin: parsing the sign-in template: %w", err)
+	for _, name := range standalonePages {
+		t, err := template.New(name).Funcs(funcs).ParseFS(web.Templates, "templates/"+name+".html")
+		if err != nil {
+			return nil, fmt.Errorf("admin: parsing the %s template: %w", name, err)
+		}
+		out[name] = t
 	}
-	out["login"] = standalone
 
 	return out, nil
 }
@@ -114,6 +134,13 @@ func (s *Server) Routes(mux *http.ServeMux) error {
 		return fmt.Errorf("admin: opening the embedded assets: %w", err)
 	}
 	mux.Handle("GET /admin/static/", http.StripPrefix("/admin/static/", http.FileServer(http.FS(static))))
+
+	// Public: the configuration document, which must be readable before any sign-in.
+	mux.HandleFunc("GET /.well-known/falh-configuration", s.handleDiscovery)
+
+	// Where an application portal tile lands.
+	mux.HandleFunc("GET /enrol", s.handleEnrol)
+	mux.HandleFunc("GET /enrol/target/{token}", s.handleEnrolTarget)
 
 	// Unauthenticated.
 	mux.HandleFunc("GET /admin/signin", s.handleSignInPage)

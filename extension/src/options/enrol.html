@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Federated AutoLogin Helper</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <h1>Set up Federated AutoLogin Helper</h1>
+
+  <section id="proposal" hidden>
+    <p class="lede">
+      This will let the extension obtain sign-in details from the server below, for the
+      applications that server lists.
+    </p>
+
+    <table>
+      <tbody>
+        <tr><td>Server</td><td class="mono" id="server"></td></tr>
+        <tr><td>Organisation</td><td id="organisation"></td></tr>
+        <tr><td>Identity provider</td><td class="mono" id="issuer"></td></tr>
+      </tbody>
+    </table>
+
+    <p class="hint">
+      Check the address is the one your organisation gave you. Your browser will then ask
+      separately before the extension can read any of those applications.
+    </p>
+
+    <p>
+      <button id="confirm">Add this server</button>
+      <button id="cancel" class="secondary">Cancel</button>
+    </p>
+  </section>
+
+  <section id="manual" hidden>
+    <p class="lede">
+      Paste the address of your organisation's FALH server. It is the address of the page
+      that sent you here.
+    </p>
+    <label for="address">Server address</label>
+    <input id="address" type="url" placeholder="https://falh.example.com" autocomplete="off">
+    <p><button id="look-up">Continue</button></p>
+  </section>
+
+  <section id="done" hidden>
+    <p class="lede" id="done-text">Set up. You can close this page.</p>
+    <p><a class="button" id="go" href="#" hidden>Continue to the application</a></p>
+  </section>
+
+  <p id="problem" class="notice" hidden></p>
+</main>
+<script type="module" src="enrol.js"></script>
+</body>
+</html>

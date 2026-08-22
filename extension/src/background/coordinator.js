@@ -5,7 +5,7 @@
 
 import { runtime, readManaged } from "../common/browser.js";
 import { hostOf, bestMatch } from "../common/policy.js";
-import { servers, resolveServer, rememberChoice } from "./servers.js";
+import { servers, resolveServer, rememberChoice, identifierFor } from "./servers.js";
 import { policyFor } from "./policy-sync.js";
 import { granted } from "./permissions.js";
 import { accessTokenFor, endSession } from "./auth.js";
@@ -109,6 +109,12 @@ export async function handleMessage(message, sender) {
     case "report":
       return report(sender?.tab?.id, message);
 
+    case "enrol-status":
+      return enrolStatus(message.server);
+
+    case "enrol-configure":
+      return enrolConfigure(message.server);
+
     case "cooldown": {
       const state = tabs.get(sender?.tab?.id);
       if (state) state.cooldownUntil = Date.now() + COOLDOWN_MS;
@@ -204,6 +210,32 @@ async function requestCredentials(tabId, message) {
   state.credentialId = credential.credential_id;
 
   return { ok: true, credential };
+}
+
+/**
+ * Reports whether this server is already set up, and whether policy put it there.
+ *
+ * Answering at all requires the browser to have granted access to the asking origin, so
+ * this cannot be used to enumerate anything: a page that has not been permitted never gets
+ * a content script to relay the question.
+ */
+async function enrolStatus(origin) {
+  const configured = await servers();
+  const match = configured.find((s) => s.id === identifierFor(origin));
+  return { ok: true, configured: Boolean(match), managed: Boolean(match?.managed) };
+}
+
+/**
+ * Opens the extension's own setup page for a proposed server.
+ *
+ * The confirmation deliberately does not happen here. A page can ask; only an
+ * extension-owned page can present the question, and a website cannot draw one of those.
+ */
+async function enrolConfigure(origin) {
+  await runtime.tabs.create({
+    url: runtime.runtime.getURL(`enrol.html#server=${encodeURIComponent(origin)}`),
+  });
+  return { ok: true };
 }
 
 /**

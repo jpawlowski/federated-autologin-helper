@@ -6,25 +6,21 @@
   "nav.users": "People",
   "nav.security": "Security events",
   "nav.signOut": "Sign out",
-
   "action.edit": "Edit",
   "action.save": "Save",
   "action.create": "Create",
   "action.delete": "Delete",
   "action.filter": "Filter",
-
   "login.title": "Sign in",
   "login.lede": "Administration of the FALH credential vault.",
   "login.withProvider": "Sign in with your identity provider",
   "login.breakglass.title": "Break-glass access",
   "login.breakglass.hint": "For use when the identity provider is unavailable. Passkey only, no password. Every use is recorded as a security event.",
   "login.breakglass.action": "Sign in with a passkey",
-
   "breakglass.active.title": "You are signed in through break-glass access.",
   "breakglass.active.body": "This session bypassed the identity provider, is time limited, and has been recorded as a security event.",
   "breakglass.floor.title": "Fewer than two owners can sign in locally.",
   "breakglass.floor.body": "A single lost or broken security key would lock this deployment out permanently. Enrol a second owner passkey.",
-
   "dashboard.title": "Overview",
   "dashboard.lede": "The state of this deployment at a glance.",
   "dashboard.secretBackend": "Secret backend",
@@ -39,7 +35,6 @@
   "dashboard.claims.claim": "Claim",
   "dashboard.claims.value": "Value",
   "dashboard.claims.none": "No claims to show. This session did not come from the identity provider.",
-
   "credentials.title": "Credentials",
   "credentials.lede": "Stored credentials for applications that cannot speak OIDC. Secrets are write-only here: they can be replaced, never read back.",
   "credentials.editLede": "Leave a secret field blank to keep the stored value.",
@@ -70,7 +65,6 @@
   "credentials.new": "Add a credential",
   "credentials.delete": "Delete this credential",
   "credentials.none": "No credentials yet.",
-
   "profiles.title": "Login profiles",
   "profiles.lede": "How to sign in to each application: the step sequence and the locators. Detection works without a profile, but only ever offers the click path.",
   "profiles.name": "Name",
@@ -83,7 +77,6 @@
   "profiles.no": "no",
   "profiles.none": "No profiles yet.",
   "profiles.unapprovedFootnote": "Immediate sign-in requires an approved profile. Without one, the banner only ever offers a button.",
-
   "usage.title": "Usage",
   "usage.lede": "Who used which credential, when, and what happened. Visiting a configured page is not usage and does not appear here.",
   "usage.filter": "Filter",
@@ -104,7 +97,6 @@
   "usage.clientReportedHint": "The extension reported this. Only the release itself was observed by the server.",
   "usage.none": "Nothing recorded for this filter.",
   "usage.footnote": "Only the release column is observed by the server. An outcome that never arrived is recorded as undetermined rather than omitted.",
-
   "users.title": "People",
   "users.lede": "Everyone who has signed in at least once. Records are created on first sign-in and removed again after a period of inactivity.",
   "users.person": "Person",
@@ -117,7 +109,6 @@
   "users.endSessions": "End sessions",
   "users.none": "Nobody has signed in yet.",
   "users.provisioningFootnote": "Roles come from your identity provider on every request and are not stored here. To change someone's role, change their group membership there.",
-
   "security.title": "Security events",
   "security.lede": "Break-glass sign-ins, reveals, role changes, refused authentication strength and revocations. Kept longest, and never removed to save space.",
   "security.when": "When",
@@ -128,9 +119,32 @@
   "security.passkey": "passkey",
   "security.none": "No security events recorded.",
   "security.retentionFootnote": "These entries outlive ordinary access records, so a busy period cannot push them out.",
-
   "error.forbidden": "Your role does not permit this.",
   "error.notFound": "Not found.",
   "error.csrf": "This form has expired. Please try again.",
-  "error.strength": "Your sign-in did not meet the required authentication strength for administration."
+  "error.strength": "Your sign-in did not meet the required authentication strength for administration.",
+  "enrol.title": "Setting up",
+  "enrol.checking": "Just a moment",
+  "enrol.checkingLede": "Checking whether this browser is ready.",
+  "enrol.heading": "You were heading for",
+  "enrol.continue": "Continue",
+  "enrol.ready.title": "Everything is ready",
+  "enrol.ready.body": "This browser is set up. Taking you to the application.",
+  "enrol.configure.title": "One thing to confirm",
+  "enrol.configure.body": "The extension is installed but does not yet know about your organisation's server. Adding it takes one click, and the extension will ask you to confirm.",
+  "enrol.configure.action": "Add my organisation's server",
+  "enrol.install.title": "The extension is not set up here yet",
+  "enrol.install.body": "It signs you in to applications that are too old for single sign-on. Two steps and you are done.",
+  "enrol.install.get": "Get the extension",
+  "enrol.install.getHint": "Opens your browser's add-on store in a new tab.",
+  "enrol.install.setUp": "Set it up",
+  "enrol.install.setUpHint": "Adds your organisation's server. The extension will ask you to confirm.",
+  "enrol.install.firefox": "After installing, Firefox opens the extension's setup page. Paste this address there:",
+  "enrol.install.copy": "Copy",
+  "enrol.install.waiting": "This page notices when the extension appears; you do not need to reload it.",
+  "enrol.managed.title": "Set up by your organisation",
+  "enrol.managed.body": "This browser is managed and the extension is configured centrally. There is nothing for you to do.",
+  "enrol.notEntitled": "You are not entitled to that application. If that seems wrong, your group membership is what decides it.",
+  "enrol.targetUnavailable": "That application could not be prepared. Setting the extension up will still work.",
+  "enrol.linkExpired": "That setup link has expired or was already used. Start again from your application portal."
 }

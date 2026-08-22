@@ -1,0 +1,81 @@
+{{define "enrol"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{T .Lang "enrol.title"}} — FALH</title>
+<link rel="stylesheet" href="/admin/static/falh.css">
+<script src="/admin/static/enrol.js" defer></script>
+</head>
+<body>
+<main style="max-width:34rem;margin-top:3rem">
+
+  <h1 id="heading">{{T .Lang "enrol.checking"}}</h1>
+  <p class="lede" id="lede">{{T .Lang "enrol.checkingLede"}}</p>
+
+  {{if .Error}}
+  <div class="banner banner-danger">{{.Error}}</div>
+  {{end}}
+
+  {{if .TargetLabel}}
+  <p class="hint" id="target">{{T .Lang "enrol.heading"}} <strong>{{.TargetLabel}}</strong></p>
+  {{end}}
+
+  <!-- Everything below starts hidden. The page shows exactly one of these once the
+       handshake has either answered or timed out; guessing before then would flash
+       install instructions at somebody who needs none. -->
+
+  <section id="ready" hidden>
+    <h2>{{T .Lang "enrol.ready.title"}}</h2>
+    <p>{{T .Lang "enrol.ready.body"}}</p>
+    <p><a class="button" id="continue" href="#">{{T .Lang "enrol.continue"}}</a></p>
+  </section>
+
+  <section id="configure" hidden>
+    <h2>{{T .Lang "enrol.configure.title"}}</h2>
+    <p>{{T .Lang "enrol.configure.body"}}</p>
+    <p><button id="add">{{T .Lang "enrol.configure.action"}}</button></p>
+  </section>
+
+  <section id="install" hidden>
+    <h2>{{T .Lang "enrol.install.title"}}</h2>
+    <p>{{T .Lang "enrol.install.body"}}</p>
+
+    <ol id="steps">
+      <li>
+        <a class="button" id="store-link" href="#" target="_blank" rel="noopener">{{T .Lang "enrol.install.get"}}</a>
+        <p class="hint">{{T .Lang "enrol.install.getHint"}}</p>
+      </li>
+      <li id="step-chrome" hidden>
+        <a class="button secondary" id="setup-link" href="#">{{T .Lang "enrol.install.setUp"}}</a>
+        <p class="hint">{{T .Lang "enrol.install.setUpHint"}}</p>
+      </li>
+      <li id="step-firefox" hidden>
+        <p>{{T .Lang "enrol.install.firefox"}}</p>
+        <p>
+          <code id="server-address">{{.Server}}</code>
+          <button class="secondary" id="copy">{{T .Lang "enrol.install.copy"}}</button>
+        </p>
+      </li>
+    </ol>
+
+    <p class="hint">{{T .Lang "enrol.install.waiting"}}</p>
+  </section>
+
+  <section id="managed" hidden>
+    <h2>{{T .Lang "enrol.managed.title"}}</h2>
+    <p>{{T .Lang "enrol.managed.body"}}</p>
+  </section>
+
+</main>
+
+<script type="application/json" id="enrol-config">
+{
+  "server": {{.Server | printf "%q"}},
+  "organisation": {{.Organisation | printf "%q"}},
+  "token": {{.Token | printf "%q"}},
+  "setupURL": {{.SetupURL | printf "%q"}}
+}
+</script>
+</body>
+</html>{{end}}

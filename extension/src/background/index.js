@@ -11,8 +11,21 @@ import { policyFor } from "./policy-sync.js";
 import { granted } from "./permissions.js";
 import { onNavigation, handleMessage } from "./coordinator.js";
 
-runtime.runtime.onInstalled.addListener(async () => {
+runtime.runtime.onInstalled.addListener(async (details) => {
   await lockDownSessionStorage();
+
+  // On a fresh install, open the setup page.
+  //
+  // This is what makes Firefox workable at all: a web page there cannot link to an
+  // extension page, because the moz-extension:// UUID is random per profile. So the
+  // extension has to bring somebody here itself. A managed browser already has its
+  // servers from policy and needs none of this.
+  if (details.reason !== "install") return;
+
+  const managed = await readManaged();
+  if (managed.servers?.length > 0) return;
+
+  await runtime.runtime.openOptionsPage?.();
 });
 
 runtime.runtime.onStartup?.addListener(async () => {

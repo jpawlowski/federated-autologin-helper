@@ -152,6 +152,8 @@ protection officer and, in a workplace deployment, for the works council.
 | Variable | Default | Meaning |
 |---|---|---|
 | `FALH_EXTENSION_ORIGINS` | *(none)* | Comma-separated extension origins permitted to call the API, such as `chrome-extension://<id>` and `moz-extension://<uuid>`. Only your own builds belong here. Note there are two identifiers, one for the store build and one for the self-hosted build; register whichever you deploy. |
+| `FALH_EXTENSION_ID_CHROME` | *(none)* | The Chrome or Edge extension identifier. The enrollment page uses it to link straight into the extension's own setup page, so nobody has to type an address. Firefox needs no counterpart: it assigns a random per-profile UUID for `moz-extension://` URLs, which no page can construct — which is why Firefox takes one step more. |
+| `FALH_ORGANISATION_LABEL` | *(none)* | Your organisation's name. Shown when the extension asks somebody to confirm adding this server, so they can see whose it is. |
 
 Cookies are never used for the API, so `Access-Control-Allow-Credentials` stays off. The
 bearer token and its proof of possession are the whole authentication, which is precisely

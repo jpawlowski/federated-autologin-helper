@@ -36,6 +36,22 @@
     "managed_schema": "managed_schema.json"
   },
 
+  "web_accessible_resources": [
+    {
+      "_comment": [
+        "The setup page, so an enrollment page can link straight to it and nobody has to",
+        "type an address. Exposed to every site because the extension serves any number of",
+        "self-hosted servers and their addresses are not known when this is built.",
+        "",
+        "The cost is that a site can tell the extension is installed. That is worth stating:",
+        "it reveals no configuration, no server, and nothing about the person — and the page",
+        "it can reach only ever proposes, never acts."
+      ],
+      "resources": ["enrol.html", "enrol.js", "options.css"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'"
   }

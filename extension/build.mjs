@@ -79,7 +79,12 @@ async function buildTarget(target) {
     manifest.optional_permissions = (manifest.optional_permissions ?? []).filter((p) => p !== "debugger");
   }
   if (target.dev) {
-    manifest.optional_host_permissions = [...manifest.optional_host_permissions, ...DEV_ORIGINS];
+    // Granted outright rather than asked for. The browser's permission prompt is a native
+    // window that no automation can click, so an unattended run would stop dead at it —
+    // and asking a developer to click it on every fresh profile is the thing this bundle
+    // exists to avoid. It stays a request in everything that ships, where it is the
+    // strongest guarantee the extension has.
+    manifest.host_permissions = [...manifest.host_permissions, ...DEV_ORIGINS];
     manifest.name += " (development)";
     if (target.browser === "chrome") manifest.key = DEV_KEY;
   }

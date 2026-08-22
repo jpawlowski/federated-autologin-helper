@@ -63,8 +63,16 @@ ext: ## Bundle the extension, both manifest variants
 	cd extension && npm ci && npm run build
 
 .PHONY: dev
-dev: ## Start the local stack (Keycloak, demo apps, OpenBao)
+dev: ## Start the local stack (demo apps only, no identity provider)
 	docker compose -f deploy/docker-compose.yml up --build
+
+.PHONY: dev-keycloak
+dev-keycloak: ## Keycloak and the demo apps in Docker, FALH on the host, ready to sign in
+	./scripts/dev-stack.sh run
+
+.PHONY: e2e
+e2e: ## Drive the whole flow in a real browser (starts and stops everything itself)
+	cd e2e && npm install --silent && npx playwright install chromium && npm test
 
 .PHONY: clean
 clean: ## Remove build output

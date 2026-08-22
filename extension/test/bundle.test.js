@@ -48,7 +48,7 @@ test("a shipped bundle must not ask for a plain-http origin", () => {
 
 test("the development bundle is the only one that names localhost", () => {
   for (const variant of DEV) {
-    const hosts = manifests.get(variant).optional_host_permissions;
+    const hosts = manifests.get(variant).host_permissions ?? [];
     assert.ok(hosts.includes("http://localhost/*"), `${variant} cannot reach the local stack`);
   }
 });
@@ -62,12 +62,20 @@ test("a store bundle must not carry the debugger permission", () => {
   }
 });
 
-test("no bundle asks for a host permission up front", () => {
-  // What the extension may read follows from the policy it has been given and is granted
-  // per origin. A manifest-level grant would make that promise untrue.
-  for (const variant of [...SHIPPED, ...DEV]) {
+test("a shipped bundle must not take a host permission up front", () => {
+  // What the extension may read follows from the policy it has been given, and is granted
+  // per origin by the browser. A manifest-level grant would make that promise untrue.
+  //
+  // The development bundle is the deliberate exception, and only for localhost: the
+  // permission prompt is a native window no unattended run can answer.
+  for (const variant of SHIPPED) {
     assert.deepEqual(manifests.get(variant).host_permissions ?? [], [],
       `${variant} takes host access without asking`);
+  }
+  for (const variant of DEV) {
+    const hosts = manifests.get(variant).host_permissions ?? [];
+    assert.ok(hosts.every((h) => h.includes("localhost") || h.includes("127.0.0.1")),
+      `${variant} takes host access beyond the local stack: ${hosts.join(", ")}`);
   }
 });
 

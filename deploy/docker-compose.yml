@@ -9,6 +9,9 @@
 #
 #   docker compose up                     # FALH and the demo applications only
 #   docker compose --profile keycloak up  # plus Keycloak
+#
+# `make dev-keycloak` is the same thing with the issuer and preset already set, which is
+# the combination that actually signs anybody in.
 #   docker compose --profile authentik up
 #   docker compose --profile zitadel up
 #
@@ -46,6 +49,11 @@ services:
       FALH_OIDC_ADMIN_CLIENT_ID: falh-admin
       FALH_OIDC_ADMIN_CLIENT_SECRET: falh-admin-secret
       FALH_OIDC_EXT_CLIENT_ID: falh-extension
+
+      # Matches the audience mapper in the imported realm. Without one Keycloak issues
+      # tokens for "account" and the API rejects every call, which reads as a permission
+      # problem and is not one.
+      FALH_OIDC_EXT_AUDIENCE: falh-api
       FALH_IDP_PRESET: ${FALH_IDP_PRESET:-}
 
       # The enrollment page links straight into the extension's own setup page, which

@@ -32,12 +32,32 @@ Keep that generated key. Losing it makes every locally stored secret unreadable,
 the server refuses to start against a database created with a different one — by design,
 because the alternative is an unexplained failure during a sign-in much later.
 
+## The whole thing, driven for you
+
+```bash
+make e2e
+```
+
+That builds the extension, starts Keycloak and the demo applications, runs FALH, drives a
+real browser with the extension loaded through the whole portal-tile journey, and stops
+everything again. It needs nothing set up and contains no real secret: the realm, its two
+test users and the master key are fixed in the repository so that a fresh checkout runs.
+
+`HEADED=1 npm test` from `e2e/` shows it happening, which is the fastest way to see what a
+failure actually looks like. See [e2e/README.md](../../../e2e/README.md).
+
 ## The whole thing in a browser
 
 ```bash
-make dev                                    # FALH on :8080, three demo applications
+make dev                                    # demo applications and FALH, no identity provider
+make dev-keycloak                           # ...plus Keycloak, with a realm and test users
 make ext                                    # bundles, including dist/*-dev
 ```
+
+`make dev-keycloak` runs FALH on the host rather than in a container. In a container it
+would reach Keycloak as `keycloak:8080` while your browser reaches it as `localhost:8180`,
+and the issuer in a token can only be one of the two — whichever is chosen, the other side
+rejects every token.
 
 Load the **development** bundle, not one of the others:
 
@@ -56,7 +76,8 @@ The Chrome development bundle also pins its identifier, which is why
 that pairing ever breaks, the enrollment page falls back to the Firefox instructions —
 correct behaviour, and a useful hint about what is wrong.
 
-Then, with an identity provider running (`--profile keycloak`), open:
+Then, with an identity provider running (`make dev-keycloak`, which signs in as `tester`
+with password `tester`), open:
 
 ```
 http://localhost:8080/enrol?app=<credential-id>

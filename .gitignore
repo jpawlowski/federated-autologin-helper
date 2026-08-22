@@ -35,3 +35,9 @@ coverage.html
 
 # Claude Code local overrides — skills and settings are shared, local state is not
 .claude/settings.local.json
+
+# End-to-end run: browser profile, throwaway database, Playwright output
+/tmp/
+/e2e/node_modules/
+/e2e/test-results/
+/e2e/playwright-report/

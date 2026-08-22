@@ -1,0 +1,42 @@
+{{define "content"}}
+<h1>{{T .Lang "users.title"}}</h1>
+<p class="lede">{{T .Lang "users.lede"}}</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>{{T .Lang "users.person"}}</th>
+      <th>{{T .Lang "users.roles"}}</th>
+      <th>{{T .Lang "users.lastSeen"}}</th>
+      <th>{{T .Lang "users.strength"}}</th>
+      <th>{{T .Lang "users.passkeys"}}</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Users}}
+    <tr>
+      <td>{{if .DisplayName}}{{.DisplayName}}{{else}}<span class="mono">{{.ID}}</span>{{end}}
+          {{if .Email}}<div class="hint">{{.Email}}</div>{{end}}
+          {{if eq .RolesSource "local"}}<span class="pill pill-warn">{{T $.Lang "users.localOnly"}}</span>{{end}}</td>
+      <td>{{range .Roles}}<span class="pill">{{.}}</span> {{else}}<span class="write-only">{{T $.Lang "users.noRole"}}</span>{{end}}</td>
+      <td>{{.LastSeen}}</td>
+      <td class="mono">{{.LastACR}} {{.LastAMR}}</td>
+      <td class="numeric">{{.ActivePasskeys}}</td>
+      <td>
+        {{if $.Can.SessionRevoke}}
+        <form method="post" action="/admin/users/{{.ID}}/revoke" style="margin:0;display:inline">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button class="secondary" type="submit">{{T $.Lang "users.endSessions"}}</button>
+        </form>
+        {{end}}
+      </td>
+    </tr>
+    {{else}}
+    <tr><td colspan="6" class="empty">{{T $.Lang "users.none"}}</td></tr>
+    {{end}}
+  </tbody>
+</table>
+
+<p class="hint">{{T .Lang "users.provisioningFootnote"}}</p>
+{{end}}

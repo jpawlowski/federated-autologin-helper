@@ -1,0 +1,25 @@
+{{define "login"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{T .Lang "login.title"}} — FALH</title>
+<link rel="stylesheet" href="/admin/static/falh.css">
+</head>
+<body>
+<main style="max-width:28rem;margin-top:4rem">
+  <h1>{{T .Lang "login.title"}}</h1>
+  <p class="lede">{{T .Lang "login.lede"}}</p>
+
+  {{if .Error}}<div class="banner banner-danger">{{.Error}}</div>{{end}}
+
+  <p><a class="button" href="/admin/login">{{T .Lang "login.withProvider"}}</a></p>
+
+  {{if .BreakGlassEnabled}}
+  <h2>{{T .Lang "login.breakglass.title"}}</h2>
+  <p class="hint">{{T .Lang "login.breakglass.hint"}}</p>
+  <p><a class="button secondary" href="/admin/breakglass">{{T .Lang "login.breakglass.action"}}</a></p>
+  {{end}}
+</main>
+</body>
+</html>{{end}}

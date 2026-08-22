@@ -1,0 +1,28 @@
+{{define "content"}}
+<h1>{{T .Lang "dashboard.title"}}</h1>
+<p class="lede">{{T .Lang "dashboard.lede"}}</p>
+
+<table>
+  <tbody>
+    <tr><th>{{T .Lang "dashboard.secretBackend"}}</th><td class="mono">{{.Stats.SecretStore}} / {{.Stats.KeyProvider}}</td></tr>
+    <tr><th>{{T .Lang "dashboard.credentials"}}</th><td class="numeric">{{.Stats.Credentials}}</td></tr>
+    <tr><th>{{T .Lang "dashboard.profiles"}}</th><td class="numeric">{{.Stats.Profiles}} ({{.Stats.ApprovedProfiles}} {{T .Lang "dashboard.approved"}})</td></tr>
+    <tr><th>{{T .Lang "dashboard.pausedCredentials"}}</th><td class="numeric">{{.Stats.PausedCredentials}}</td></tr>
+    <tr><th>{{T .Lang "dashboard.ownersWithPasskey"}}</th><td class="numeric">{{.Stats.OwnersWithPasskey}}</td></tr>
+    <tr><th>{{T .Lang "dashboard.databaseSize"}}</th><td class="numeric">{{.Stats.DatabaseSize}}</td></tr>
+  </tbody>
+</table>
+
+<h2>{{T .Lang "dashboard.claims.title"}}</h2>
+<p class="lede">{{T .Lang "dashboard.claims.lede"}}</p>
+<table>
+  <thead><tr><th>{{T .Lang "dashboard.claims.claim"}}</th><th>{{T .Lang "dashboard.claims.value"}}</th></tr></thead>
+  <tbody>
+    {{range .Claims}}
+    <tr><td class="mono">{{.Name}}</td><td class="mono">{{.Value}}</td></tr>
+    {{else}}
+    <tr><td colspan="2" class="empty">{{T $.Lang "dashboard.claims.none"}}</td></tr>
+    {{end}}
+  </tbody>
+</table>
+{{end}}

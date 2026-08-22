@@ -1,0 +1,47 @@
+{{define "layout"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} — FALH</title>
+<link rel="stylesheet" href="/admin/static/falh.css">
+<script src="/admin/static/vendor/htmx.min.js" defer></script>
+<script src="/admin/static/vendor/alpine.min.js" defer></script>
+</head>
+<body>
+<header class="masthead">
+  <span class="product">FALH</span>
+  <nav>
+    <a href="/admin/" {{if eq .Nav "dashboard"}}aria-current="page"{{end}}>{{T .Lang "nav.dashboard"}}</a>
+    {{if .Can.Credentials}}<a href="/admin/credentials" {{if eq .Nav "credentials"}}aria-current="page"{{end}}>{{T .Lang "nav.credentials"}}</a>{{end}}
+    {{if .Can.Profiles}}<a href="/admin/profiles" {{if eq .Nav "profiles"}}aria-current="page"{{end}}>{{T .Lang "nav.profiles"}}</a>{{end}}
+    {{if .Can.Usage}}<a href="/admin/usage" {{if eq .Nav "usage"}}aria-current="page"{{end}}>{{T .Lang "nav.usage"}}</a>{{end}}
+    {{if .Can.Users}}<a href="/admin/users" {{if eq .Nav "users"}}aria-current="page"{{end}}>{{T .Lang "nav.users"}}</a>{{end}}
+    {{if .Can.Security}}<a href="/admin/security" {{if eq .Nav "security"}}aria-current="page"{{end}}>{{T .Lang "nav.security"}}</a>{{end}}
+  </nav>
+  <span class="who">{{.Actor}} · {{.RoleLabel}}</span>
+  <form method="post" action="/admin/logout" style="margin:0">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button class="secondary" type="submit">{{T .Lang "nav.signOut"}}</button>
+  </form>
+</header>
+
+<main>
+{{if .BreakGlass}}
+<div class="banner banner-danger">
+  <strong>{{T .Lang "breakglass.active.title"}}</strong>
+  {{T .Lang "breakglass.active.body"}}
+</div>
+{{end}}
+{{if .OwnerFloorWarning}}
+<div class="banner banner-warning">
+  <strong>{{T .Lang "breakglass.floor.title"}}</strong>
+  {{T .Lang "breakglass.floor.body"}}
+</div>
+{{end}}
+{{if .Flash}}<div class="banner banner-warning">{{.Flash}}</div>{{end}}
+
+{{block "content" .}}{{end}}
+</main>
+</body>
+</html>{{end}}

@@ -1,0 +1,36 @@
+{{define "content"}}
+<h1>{{T .Lang "profiles.title"}}</h1>
+<p class="lede">{{T .Lang "profiles.lede"}}</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>{{T .Lang "profiles.name"}}</th>
+      <th>{{T .Lang "profiles.host"}}</th>
+      <th>{{T .Lang "profiles.mode"}}</th>
+      <th>{{T .Lang "profiles.approved"}}</th>
+      <th>{{T .Lang "profiles.drift"}}</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Profiles}}
+    <tr>
+      <td>{{.Name}}</td>
+      <td class="mono">{{.HostPattern}}</td>
+      <td class="mono">{{.AutoLoginPolicy}}</td>
+      <td>
+        {{if .Approved}}<span class="pill pill-ok">{{T $.Lang "profiles.yes"}}</span>
+        {{else}}<span class="pill pill-warn">{{T $.Lang "profiles.no"}}</span>{{end}}
+      </td>
+      <td>{{if .Drifting}}<span class="pill pill-warn">{{T $.Lang "profiles.drifting"}}</span>{{end}}</td>
+      <td>{{if $.Can.ProfileWrite}}<a href="/admin/profiles/{{.ID}}">{{T $.Lang "action.edit"}}</a>{{end}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="6" class="empty">{{T $.Lang "profiles.none"}}</td></tr>
+    {{end}}
+  </tbody>
+</table>
+
+<p class="hint">{{T .Lang "profiles.unapprovedFootnote"}}</p>
+{{end}}

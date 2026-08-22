@@ -1,0 +1,51 @@
+{{define "content"}}
+<h1>{{T .Lang "usage.title"}}</h1>
+<p class="lede">{{T .Lang "usage.lede"}}</p>
+
+<form method="get" action="/admin/usage">
+  <label for="q">{{T .Lang "usage.filter"}}</label>
+  <input id="q" name="q" value="{{.Query}}" placeholder="{{T .Lang "usage.filterHint"}}">
+  <p><button type="submit">{{T .Lang "action.filter"}}</button></p>
+</form>
+
+<table>
+  <thead>
+    <tr>
+      <th>{{T .Lang "usage.when"}}</th>
+      <th>{{T .Lang "usage.who"}}</th>
+      <th>{{T .Lang "usage.credential"}}</th>
+      <th>{{T .Lang "usage.host"}}</th>
+      <th>{{T .Lang "usage.released"}}</th>
+      <th>{{T .Lang "usage.outcome"}}</th>
+      <th>{{T .Lang "usage.reason"}}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Attempts}}
+    <tr>
+      <td>{{.Requested}}</td>
+      <td>{{.Actor}}</td>
+      <td>{{.Credential}}</td>
+      <td class="mono">{{.Host}}</td>
+      <td>
+        {{if .Released}}<span class="pill pill-ok">{{T $.Lang "usage.yes"}}</span>
+        {{else}}<span class="pill">{{T $.Lang "usage.no"}}</span>{{end}}
+      </td>
+      <td>
+        {{if eq .Outcome "success"}}<span class="pill pill-ok">{{T $.Lang "usage.success"}}</span>
+        {{else if eq .Outcome "failed"}}<span class="pill pill-bad">{{T $.Lang "usage.failed"}}</span>
+        {{else if eq .Outcome "undetermined"}}<span class="pill pill-warn">{{T $.Lang "usage.undetermined"}}</span>
+        {{else if .Outcome}}<span class="pill">{{.Outcome}}</span>
+        {{else}}<span class="write-only">—</span>{{end}}
+        {{if eq .ReportedBy "client"}}<span class="pill" title="{{T $.Lang "usage.clientReportedHint"}}">{{T $.Lang "usage.clientReported"}}</span>{{end}}
+      </td>
+      <td class="mono">{{.FailureReason}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="7" class="empty">{{T $.Lang "usage.none"}}</td></tr>
+    {{end}}
+  </tbody>
+</table>
+
+<p class="hint">{{T .Lang "usage.footnote"}}</p>
+{{end}}

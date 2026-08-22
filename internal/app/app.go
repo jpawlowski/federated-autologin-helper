@@ -7,15 +7,24 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
+	"strings"
 
+	"github.com/jpawlowski/federated-autologin-helper/internal/audit"
+	"github.com/jpawlowski/federated-autologin-helper/internal/breakglass"
 	"github.com/jpawlowski/federated-autologin-helper/internal/clock"
 	"github.com/jpawlowski/federated-autologin-helper/internal/config"
 	"github.com/jpawlowski/federated-autologin-helper/internal/crypto"
+	"github.com/jpawlowski/federated-autologin-helper/internal/httpx"
+	"github.com/jpawlowski/federated-autologin-helper/internal/i18n"
 	"github.com/jpawlowski/federated-autologin-helper/internal/logging"
+	"github.com/jpawlowski/federated-autologin-helper/internal/oidc"
+	"github.com/jpawlowski/federated-autologin-helper/internal/principal"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/keyprovider/local"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/sqlitestore"
+	"github.com/jpawlowski/federated-autologin-helper/internal/session"
 	"github.com/jpawlowski/federated-autologin-helper/internal/store"
 )
 
@@ -25,6 +34,14 @@ type App struct {
 	Logger *slog.Logger
 	DB     *store.DB
 	Source clock.Source
+
+	Catalogue  *i18n.Catalogue
+	Sessions   *session.Manager
+	Principals *principal.Store
+	BreakGlass *breakglass.Service
+	Recorder   *audit.Recorder
+	Provider   *oidc.Provider
+	Resolver   *httpx.ClientIPResolver
 
 	// Secrets is the configured backend. SQLiteStore is set only when that backend is
 	// in use; rotation and garbage collection are specific to it.
@@ -61,6 +78,11 @@ func Open(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 
+	if err := app.openIdentity(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+
 	// Confirming the backend works at startup turns a misconfigured key into an
 	// immediate, explicit failure instead of an unexplained error during a sign-in
 	// hours later.
@@ -76,6 +98,134 @@ func Open(ctx context.Context, cfg *config.Config) (*App, error) {
 	}
 
 	return app, nil
+}
+
+// openIdentity wires everything to do with who someone is: roles, sessions, the identity
+// provider and the local sign-in path.
+func (a *App) openIdentity(ctx context.Context) error {
+	catalogue, err := i18n.Load()
+	if err != nil {
+		return err
+	}
+	a.Catalogue = catalogue
+
+	resolver, err := httpx.NewClientIPResolver(a.Config.TrustedProxies)
+	if err != nil {
+		return err
+	}
+	a.Resolver = resolver
+
+	mapping := principal.RoleMapping{
+		Owner:             a.Config.RoleOwnerGroups,
+		Admin:             a.Config.RoleAdminGroups,
+		CredentialManager: a.Config.RoleCredMgrGroups,
+		Auditor:           a.Config.RoleAuditorGroups,
+	}
+	if err := mapping.Validate(); err != nil {
+		return err
+	}
+
+	linking, err := config.ParseLinking(a.Config.IdentityLinking)
+	if err != nil {
+		return err
+	}
+
+	a.Principals = principal.NewStore(a.DB.DB, a.Source, mapping, principal.LinkingMode(linking))
+	a.Sessions = session.NewManager(a.DB.DB, a.Source, session.Options{
+		Secure: strings.HasPrefix(a.Config.PublicURL, "https://"),
+	})
+	a.Recorder = audit.NewRecorder(a.DB.DB, a.Source.Clock, audit.IPMode(a.Config.AuditStoreIP))
+
+	relyingParty := ""
+	if a.Config.PublicURL != "" {
+		if u, err := url.Parse(a.Config.PublicURL); err == nil {
+			relyingParty = u.Hostname()
+		}
+	}
+	bg, err := breakglass.New(a.DB.DB, a.Source, a.Principals, breakglass.Options{
+		Enabled:            a.Config.BreakGlassEnabled,
+		RelyingPartyID:     relyingParty,
+		Origins:            []string{a.Config.PublicURL},
+		AllowedAAGUIDs:     a.Config.BreakGlassAllowedAAGUIDs,
+		AllowedSourceCIDRs: a.Config.BreakGlassAllowedCIDRs,
+		RoleSnapshotMaxAge: a.Config.BreakGlassRoleMaxAge,
+		FourEyes:           a.Config.BreakGlassFourEyes,
+	})
+	if err != nil {
+		return err
+	}
+	a.BreakGlass = bg
+
+	// The identity provider is optional at startup so that the database commands work
+	// on a deployment whose provider is currently unreachable — which is precisely the
+	// situation break-glass exists for.
+	if a.Config.OIDCIssuer == "" {
+		a.Logger.Warn("no identity provider configured; only break-glass sign-in will work")
+		return nil
+	}
+
+	settings, err := a.oidcSettings()
+	if err != nil {
+		return err
+	}
+	provider, err := oidc.Discover(ctx, settings)
+	if err != nil {
+		a.Logger.Error("could not reach the identity provider", "issuer", a.Config.OIDCIssuer, "error", err)
+		return err
+	}
+	a.Provider = provider
+	a.Logger.Info("identity provider ready",
+		"issuer", provider.Metadata().Issuer,
+		"groups_claim", settings.GroupsClaim,
+		"groups_shape", settings.GroupsShape,
+		"backchannel_logout", provider.Metadata().BackchannelLogoutSupported,
+		"pushed_authorization", provider.Metadata().PushedAuthorizationRequestEndpoint != "")
+	return nil
+}
+
+func (a *App) oidcSettings() (oidc.Settings, error) {
+	preset, err := oidc.LookupPreset(a.Config.IdPPreset)
+	if err != nil {
+		return oidc.Settings{}, err
+	}
+
+	claim := a.Config.OIDCGroupsClaim
+	rawShape := a.Config.OIDCGroupsShape
+	if preset.Name != "" {
+		// The preset fills what the operator did not set, and never overrides what
+		// they did.
+		if claim == "groups" {
+			claim = preset.GroupsClaim
+		}
+		if rawShape == "string_array" {
+			rawShape = string(preset.GroupsShape)
+		}
+		for _, note := range preset.Notes {
+			a.Logger.Info("identity provider note", "provider", preset.Name, "note", note)
+		}
+	}
+
+	shape, err := oidc.ParseShape(rawShape)
+	if err != nil {
+		return oidc.Settings{}, err
+	}
+
+	return oidc.Settings{
+		IssuerURL:         a.Config.OIDCIssuer,
+		AdminClientID:     a.Config.OIDCAdminClientID,
+		AdminClientSecret: a.Config.OIDCAdminClientSecret,
+		ExtensionClientID: a.Config.OIDCExtClientID,
+		ExtensionAudience: a.Config.OIDCExtAudience,
+		AcceptedIssuers:   a.Config.OIDCAcceptIssuers,
+		GroupsClaim:       claim,
+		GroupsShape:       shape,
+		AdminStrength: oidc.StrengthRequirement{
+			AcceptedACR: a.Config.AdminRequireACR,
+			RequiredAMR: a.Config.AdminRequireAMR,
+		},
+		AdminMaxAge: a.Config.AdminMaxAge,
+		RedirectURL: strings.TrimRight(a.Config.PublicURL, "/") + "/admin/callback",
+	}, nil
 }
 
 func (a *App) openSecretStore(ctx context.Context) error {

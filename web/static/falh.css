@@ -1,0 +1,122 @@
+/* FALH administration interface.
+   Deliberately small and hand-written: the interface is a handful of tables and forms,
+   and a framework would add a build step and a great deal of unused CSS. */
+
+:root {
+  --bg: #ffffff;
+  --surface: #f7f8fa;
+  --border: #d9dde3;
+  --text: #14181f;
+  --muted: #5c6672;
+  --accent: #1f5fa8;
+  --danger: #a8231f;
+  --warning: #8a5a00;
+  --warning-bg: #fdf6e3;
+  --danger-bg: #fdeceb;
+  --radius: 6px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14181f;
+    --surface: #1c222c;
+    --border: #2e3742;
+    --text: #e6e9ee;
+    --muted: #98a2b0;
+    --accent: #6aa9f0;
+    --danger: #f08b86;
+    --warning: #e3b341;
+    --warning-bg: #2b2312;
+    --danger-bg: #2b1614;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+header.masthead {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+header.masthead .product { font-weight: 600; letter-spacing: -0.01em; }
+header.masthead nav { display: flex; gap: 1rem; flex: 1; }
+header.masthead nav a { color: var(--text); text-decoration: none; padding: 0.25rem 0; }
+header.masthead nav a[aria-current="page"] { border-bottom: 2px solid var(--accent); }
+header.masthead .who { color: var(--muted); font-size: 0.875rem; }
+
+main { max-width: 72rem; margin: 0 auto; padding: 1.5rem; }
+
+h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.125rem; margin: 2rem 0 0.5rem; }
+p.lede { color: var(--muted); margin-top: 0; }
+
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); }
+th { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+td.numeric { text-align: right; font-variant-numeric: tabular-nums; }
+code, .mono { font-family: var(--mono); font-size: 0.875em; }
+
+.banner {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid;
+  margin-bottom: 1rem;
+}
+.banner-warning { background: var(--warning-bg); border-color: var(--warning); color: var(--warning); }
+.banner-danger  { background: var(--danger-bg);  border-color: var(--danger);  color: var(--danger); }
+.banner strong { display: block; }
+
+form { margin: 1rem 0; }
+label { display: block; margin: 0.75rem 0 0.25rem; font-size: 0.875rem; color: var(--muted); }
+input, select, textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+textarea { font-family: var(--mono); font-size: 0.875rem; min-height: 12rem; }
+.hint { font-size: 0.8125rem; color: var(--muted); margin-top: 0.25rem; }
+
+button, .button {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+button.secondary, .button.secondary { background: transparent; color: var(--accent); }
+button.danger { background: var(--danger); border-color: var(--danger); }
+
+.pill {
+  display: inline-block;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.pill-ok { border-color: var(--accent); color: var(--accent); }
+.pill-warn { border-color: var(--warning); color: var(--warning); }
+.pill-bad { border-color: var(--danger); color: var(--danger); }
+
+.empty { padding: 2rem; text-align: center; color: var(--muted); background: var(--surface); border-radius: var(--radius); }
+.write-only { color: var(--muted); font-style: italic; }

@@ -45,7 +45,7 @@ func run(ctx context.Context, args []string, out *os.File) error {
 		return nil
 
 	case "serve":
-		return errors.New("the HTTP server is not implemented yet; it arrives with the API phase")
+		return withApp(ctx, func(a *app.App) error { return a.Serve(ctx) })
 
 	case "migrate":
 		return withApp(ctx, func(a *app.App) error {

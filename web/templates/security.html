@@ -1,0 +1,31 @@
+{{define "content"}}
+<h1>{{T .Lang "security.title"}}</h1>
+<p class="lede">{{T .Lang "security.lede"}}</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>{{T .Lang "security.when"}}</th>
+      <th>{{T .Lang "security.action"}}</th>
+      <th>{{T .Lang "security.actor"}}</th>
+      <th>{{T .Lang "security.method"}}</th>
+      <th>{{T .Lang "security.detail"}}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{range .Events}}
+    <tr>
+      <td>{{.Timestamp}}</td>
+      <td class="mono">{{.Action}}</td>
+      <td>{{.Actor}}</td>
+      <td>{{if eq .AuthMethod "passkey"}}<span class="pill pill-warn">{{T $.Lang "security.passkey"}}</span>{{else}}{{.AuthMethod}}{{end}}</td>
+      <td>{{.Detail}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="5" class="empty">{{T $.Lang "security.none"}}</td></tr>
+    {{end}}
+  </tbody>
+</table>
+
+<p class="hint">{{T .Lang "security.retentionFootnote"}}</p>
+{{end}}

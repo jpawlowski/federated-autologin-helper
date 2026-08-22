@@ -68,6 +68,71 @@ rare, important entries. Size trimming never touches security events.
 These figures are defaults, not advice. The retention period is a matter for your data
 protection officer and, in a workplace deployment, for the works council.
 
+## Identity provider
+
+Every endpoint comes from the discovery document; nothing is hard-coded. A capability the
+provider does not advertise is skipped rather than assumed.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_OIDC_ISSUER` | *(none)* | Issuer URL. Discovery runs against `<issuer>/.well-known/openid-configuration`. Authentik puts this under `/application/o/<slug>/`, which is easy to get wrong. |
+| `FALH_OIDC_ADMIN_CLIENT_ID` | *(none)* | Confidential client for the administration interface. |
+| `FALH_OIDC_ADMIN_CLIENT_SECRET` | *(none)* | Its secret. |
+| `FALH_OIDC_EXT_CLIENT_ID` | *(none)* | Public client used by the browser extension with PKCE. |
+| `FALH_OIDC_EXT_AUDIENCE` | *(none)* | What the API expects in a token: an `api://` identifier on Entra, a client or project identifier elsewhere. Every provider needs an explicit step to emit this, or the audience is something useless like `account`. |
+| `FALH_OIDC_ACCEPT_ISSUERS` | *(none)* | Additional acceptable issuer values. Entra emits v1 tokens under `sts.windows.net` until `accessTokenAcceptedVersion` is `2`, and the resulting failure is otherwise inexplicable. |
+| `FALH_OIDC_GROUPS_CLAIM` | `groups` | Claim carrying groups or roles. Keycloak often needs `realm_access.roles`; Zitadel uses `urn:zitadel:iam:org:project:roles`. |
+| `FALH_OIDC_GROUPS_SHAPE` | `string_array` | `string_array`, `space_delimited` or `object_keys`. Zitadel puts role names in object *keys*, so an array-shaped reading finds nothing and looks like a permissions problem. |
+| `FALH_IDP_PRESET` | *(none)* | `keycloak`, `entra`, `authentik`, `authelia` or `zitadel`. Fills sensible defaults for the above; each remains overridable. |
+
+## Roles
+
+Roles are derived from group claims on every request. **There is no role stored in the
+database**, deliberately: it removes any path by which a compromised administration
+session could widen its own reach. See
+[ADR 0005](../development/adr/0005-roles-from-token-claims-only.md).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_ROLE_OWNER_GROUPS` | *(none)* | Groups granting `owner`: everything, including passkeys, identity linking, hard deletion, key operations and reveal. |
+| `FALH_ROLE_ADMIN_GROUPS` | *(none)* | Groups granting `admin`: day-to-day operation, but none of the above. |
+| `FALH_ROLE_CREDMGR_GROUPS` | *(none)* | Groups granting `credential-manager`: the vault and profiles, but no personal usage data. |
+| `FALH_ROLE_AUDITOR_GROUPS` | *(none)* | Groups granting `auditor`: read-only access to usage and security events. |
+
+Matching is exact and case sensitive. Group values arrive verbatim — Keycloak may prefix a
+full path, Entra sends object GUIDs — and a lenient comparison here would be an
+authorization bug. Use the claims inspector on the overview page to read the exact values
+your provider sends.
+
+## Administration access
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_ADMIN_ACR_VALUES` | *(none)* | Requested in the authorization request, and on Entra also through the `claims` parameter as an authentication context. |
+| `FALH_ADMIN_REQUIRE_ACR` | *(none)* | Accepted `acr` (or Entra `acrs`) values. **Fails closed**: if a requirement is set and the token carries no such claim, access is refused. |
+| `FALH_ADMIN_REQUIRE_AMR` | *(none)* | Authentication methods that must all be present, e.g. `hwk`. Vocabulary differs between providers — read the actual value from the claims inspector rather than guessing. |
+| `FALH_ADMIN_MAX_AGE` | *(none)* | Forces a fresh sign-in older than this, e.g. `15m`. |
+| `FALH_ADMIN_ALLOW_REVEAL` | `false` | Allows displaying a stored secret. Off by default; when on, every use raises its own security event. |
+| `FALH_IDENTITY_LINKING` | `strict_separate` | `strict_separate`, `manual_link` or `link_by_verified_email`. Automatic linking on an unverified address is a known route to taking over the highest role in a system, so the last option requires a verified address and is not the default. |
+
+## Break-glass access
+
+Local sign-in for owners when the identity provider is unavailable. Passkeys only, no
+password, no recovery code. See
+[ADR 0006](../development/adr/0006-break-glass-is-passkey-only.md).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_BREAKGLASS_ENABLED` | `false` | Off by default. Requires `FALH_PUBLIC_URL`, because passkeys are bound to that host name. |
+| `FALH_BREAKGLASS_ALLOWED_AAGUIDS` | *(none)* | Restricts which authenticator models may be enrolled. |
+| `FALH_BREAKGLASS_ALLOWED_CIDRS` | *(none)* | Restricts which networks may sign in locally. |
+| `FALH_BREAKGLASS_ROLE_MAX_AGE` | `720h` | How long the cached owner role stays usable. The identity provider is by definition unavailable here, so the snapshot is what authorises — bounding its age is what stops a departed owner keeping a working key. |
+| `FALH_BREAKGLASS_FOUR_EYES` | `false` | Requires two distinct passkeys within a short window. |
+
+**At least two owners must hold a passkey.** One is a single point of failure: a lost or
+broken security key would lock the deployment out permanently. The interface warns
+continuously below that floor.
+
 ## Logging
 
 | Variable | Default | Meaning |

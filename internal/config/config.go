@@ -49,6 +49,39 @@ type Config struct {
 	DatabaseMaxSizeMB        int
 	AuditStoreIP             string
 
+	// Identity provider
+	OIDCIssuer            string
+	OIDCAdminClientID     string
+	OIDCAdminClientSecret string
+	OIDCExtClientID       string
+	OIDCExtAudience       string
+	OIDCAcceptIssuers     []string
+	OIDCGroupsClaim       string
+	OIDCGroupsShape       string
+	IdPPreset             string
+
+	// Roles, mapped from identity provider groups. There is no role column in the
+	// database on purpose; see ADR 0005.
+	RoleOwnerGroups   []string
+	RoleAdminGroups   []string
+	RoleCredMgrGroups []string
+	RoleAuditorGroups []string
+
+	// Administration access
+	AdminACRValues   []string
+	AdminRequireACR  []string
+	AdminRequireAMR  []string
+	AdminMaxAge      time.Duration
+	AdminAllowReveal bool
+	IdentityLinking  string
+
+	// Break-glass
+	BreakGlassEnabled        bool
+	BreakGlassAllowedAAGUIDs []string
+	BreakGlassAllowedCIDRs   []string
+	BreakGlassRoleMaxAge     time.Duration
+	BreakGlassFourEyes       bool
+
 	// Logging
 	LogLevel  string
 	LogFormat string
@@ -90,6 +123,34 @@ func Load(getenv func(string) string) (*Config, error) {
 		DatabaseMaxSizeMB:        e.intVal("DB_MAX_SIZE_MB", 0),
 		AuditStoreIP:             e.str("AUDIT_STORE_IP", "truncated"),
 
+		OIDCIssuer:            e.str("OIDC_ISSUER", ""),
+		OIDCAdminClientID:     e.str("OIDC_ADMIN_CLIENT_ID", ""),
+		OIDCAdminClientSecret: e.str("OIDC_ADMIN_CLIENT_SECRET", ""),
+		OIDCExtClientID:       e.str("OIDC_EXT_CLIENT_ID", ""),
+		OIDCExtAudience:       e.str("OIDC_EXT_AUDIENCE", ""),
+		OIDCAcceptIssuers:     e.list("OIDC_ACCEPT_ISSUERS"),
+		OIDCGroupsClaim:       e.str("OIDC_GROUPS_CLAIM", "groups"),
+		OIDCGroupsShape:       e.str("OIDC_GROUPS_SHAPE", "string_array"),
+		IdPPreset:             e.str("IDP_PRESET", ""),
+
+		RoleOwnerGroups:   e.list("ROLE_OWNER_GROUPS"),
+		RoleAdminGroups:   e.list("ROLE_ADMIN_GROUPS"),
+		RoleCredMgrGroups: e.list("ROLE_CREDMGR_GROUPS"),
+		RoleAuditorGroups: e.list("ROLE_AUDITOR_GROUPS"),
+
+		AdminACRValues:   e.list("ADMIN_ACR_VALUES"),
+		AdminRequireACR:  e.list("ADMIN_REQUIRE_ACR"),
+		AdminRequireAMR:  e.list("ADMIN_REQUIRE_AMR"),
+		AdminMaxAge:      e.dur("ADMIN_MAX_AGE", 0),
+		AdminAllowReveal: e.boolVal("ADMIN_ALLOW_REVEAL", false),
+		IdentityLinking:  e.str("IDENTITY_LINKING", "strict_separate"),
+
+		BreakGlassEnabled:        e.boolVal("BREAKGLASS_ENABLED", false),
+		BreakGlassAllowedAAGUIDs: e.list("BREAKGLASS_ALLOWED_AAGUIDS"),
+		BreakGlassAllowedCIDRs:   e.list("BREAKGLASS_ALLOWED_CIDRS"),
+		BreakGlassRoleMaxAge:     e.dur("BREAKGLASS_ROLE_MAX_AGE", 30*24*time.Hour),
+		BreakGlassFourEyes:       e.boolVal("BREAKGLASS_FOUR_EYES", false),
+
 		LogLevel:  e.str("LOG_LEVEL", "info"),
 		LogFormat: e.str("LOG_FORMAT", "json"),
 	}
@@ -106,6 +167,16 @@ func Load(getenv func(string) string) (*Config, error) {
 		return nil, fmt.Errorf("config:\n  - %s", strings.Join(problems, "\n  - "))
 	}
 	return cfg, nil
+}
+
+// ParseLinking validates the identity linking mode.
+func ParseLinking(s string) (string, error) {
+	switch s {
+	case "strict_separate", "manual_link", "link_by_verified_email":
+		return s, nil
+	default:
+		return "", fmt.Errorf("%sIDENTITY_LINKING=%q must be strict_separate, manual_link or link_by_verified_email", Prefix, s)
+	}
 }
 
 var (
@@ -152,6 +223,17 @@ func (c *Config) validate() []string {
 		case sources > 1:
 			problems = append(problems, "more than one key source configured; choose exactly one")
 		}
+	}
+
+	if _, err := ParseLinking(c.IdentityLinking); err != nil {
+		problems = append(problems, err.Error())
+	}
+
+	// Break-glass binds passkeys to the public host name. Enabling it without one would
+	// enrol keys against an empty relying party and make them unusable later.
+	if c.BreakGlassEnabled && c.PublicURL == "" {
+		problems = append(problems, fmt.Sprintf(
+			"%sBREAKGLASS_ENABLED requires %sPUBLIC_URL: passkeys are bound to that host name", Prefix, Prefix))
 	}
 
 	if c.SecretCacheTTL < 0 {
@@ -218,6 +300,19 @@ func (e *env) intVal(key string, fallback int) int {
 	v, err := strconv.Atoi(raw)
 	if err != nil {
 		e.problems = append(e.problems, fmt.Sprintf("%s%s=%q is not a number", Prefix, key, raw))
+		return fallback
+	}
+	return v
+}
+
+func (e *env) boolVal(key string, fallback bool) bool {
+	raw := e.get(Prefix + key)
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.ParseBool(raw)
+	if err != nil {
+		e.problems = append(e.problems, fmt.Sprintf("%s%s=%q is not true or false", Prefix, key, raw))
 		return fallback
 	}
 	return v

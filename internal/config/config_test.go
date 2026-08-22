@@ -81,8 +81,32 @@ func TestLoad_MustNot_StartLocalStorageWithoutAKey(t *testing.T) {
 func TestLoad_DoesNotRequireAKeyForExternalStorage(t *testing.T) {
 	t.Parallel()
 
-	if _, err := config.Load(envOf(map[string]string{"FALH_SECRET_STORE": "vault"})); err != nil {
+	if _, err := config.Load(envOf(map[string]string{
+		"FALH_SECRET_STORE": "vault",
+		"FALH_VAULT_ADDR":   "https://vault.example.com:8200",
+		"FALH_VAULT_TOKEN":  "s.example",
+	})); err != nil {
 		t.Errorf("Load rejected external storage without a local key: %v", err)
+	}
+}
+
+// Starting without them would succeed and then fail on the first sign-in, which is the
+// worst place to discover a missing setting.
+func TestLoad_MustNot_StartAVaultBackendWithoutAddressOrToken(t *testing.T) {
+	t.Parallel()
+
+	for name, env := range map[string]map[string]string{
+		"store, nothing configured": {"FALH_SECRET_STORE": "vault"},
+		"store, no token":           {"FALH_SECRET_STORE": "openbao", "FALH_VAULT_ADDR": "https://vault"},
+		"key provider, no address": {
+			"FALH_MASTER_KEY":   testKey,
+			"FALH_KEY_PROVIDER": "vault-transit",
+			"FALH_VAULT_TOKEN":  "s.example",
+		},
+	} {
+		if _, err := config.Load(envOf(env)); err == nil {
+			t.Errorf("Load accepted a Vault backend with %s", name)
+		}
 	}
 }
 

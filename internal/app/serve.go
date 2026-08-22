@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jpawlowski/federated-autologin-helper/internal/admin"
@@ -69,7 +70,8 @@ func (a *App) Serve(ctx context.Context) error {
 		Enrol:             a.Enrol,
 		PublicURL:         a.Config.PublicURL,
 		OrganisationLabel: a.Config.OrganisationLabel,
-		ExtensionIDs:      map[string]string{"chrome": a.Config.ExtensionIDChrome},
+		ChromeExtensionID: a.Config.ExtensionIDChrome,
+		CookieSecure:      strings.HasPrefix(a.Config.PublicURL, "https://"),
 		SecretStoreName:   a.Config.SecretStore,
 		KeyProviderName:   a.Config.KeyProvider,
 		DatabasePath:      a.Config.DatabasePath,

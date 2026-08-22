@@ -266,7 +266,7 @@ func (a *App) oidcSettings() (oidc.Settings, error) {
 			RequiredAMR: a.Config.AdminRequireAMR,
 		},
 		AdminMaxAge: a.Config.AdminMaxAge,
-		RedirectURL: strings.TrimRight(a.Config.PublicURL, "/") + "/admin/callback",
+		RedirectURL: a.Config.PublicURL + "/admin/callback",
 	}, nil
 }
 

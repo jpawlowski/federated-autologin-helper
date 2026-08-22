@@ -60,18 +60,12 @@ type Discovery struct {
 	ClientID   string `json:"client_id"`
 	Audience   string `json:"audience,omitempty"`
 	APIVersion string `json:"api_version"`
-
-	// ExtensionIDs lets the enrollment page construct a link into the extension's own
-	// setup page on browsers where that is possible.
-	ExtensionIDs map[string]string `json:"extension_ids,omitempty"`
 }
 
 // Target is where somebody was heading.
 type Target struct {
-	CredentialID string
-	Label        string
-	Host         string
-	LaunchURL    string
+	Label     string
+	LaunchURL string
 }
 
 // Service issues and redeems enrollment targets.
@@ -121,20 +115,17 @@ func (s *Service) Remember(ctx context.Context, who vault.Requester, credentialI
 // check is the one that matters.
 func (s *Service) Redeem(ctx context.Context, who vault.Requester, token string) (*Target, error) {
 	var credentialID, principalID, expiresAt string
-	var consumedAt sql.NullString
 
 	err := s.db.QueryRowContext(ctx, `
-		SELECT credential_id, principal_id, expires_at, consumed_at
+		SELECT credential_id, principal_id, expires_at
 		FROM enrolment_targets WHERE id = ?`, token,
-	).Scan(&credentialID, &principalID, &expiresAt, &consumedAt)
+	).Scan(&credentialID, &principalID, &expiresAt)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, ErrNoTarget
 	case err != nil:
 		return nil, fmt.Errorf("enrol: reading the target: %w", err)
-	case consumedAt.Valid:
-		return nil, ErrNoTarget
 	}
 
 	if expiry, err := time.Parse(time.RFC3339Nano, expiresAt); err != nil || s.clock.Now().UTC().After(expiry) {
@@ -142,7 +133,7 @@ func (s *Service) Redeem(ctx context.Context, who vault.Requester, token string)
 	}
 
 	// A token issued to one person must not work for another, however it was obtained.
-	if principalID != "" && principalID != who.PrincipalID {
+	if principalID != who.PrincipalID {
 		return nil, ErrNoTarget
 	}
 
@@ -151,10 +142,14 @@ func (s *Service) Redeem(ctx context.Context, who vault.Requester, token string)
 		return nil, err
 	}
 
-	if _, err := s.db.ExecContext(ctx,
-		"UPDATE enrolment_targets SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL",
-		ts(s.clock.Now().UTC()), token); err != nil {
+	// Deleting is what makes the token single-use, and the row count is what makes that
+	// hold under a race: two simultaneous redemptions cannot both remove the same row.
+	res, err := s.db.ExecContext(ctx, "DELETE FROM enrolment_targets WHERE id = ?", token)
+	if err != nil {
 		return nil, fmt.Errorf("enrol: consuming the target: %w", err)
+	}
+	if used, err := res.RowsAffected(); err != nil || used == 0 {
+		return nil, ErrNoTarget
 	}
 
 	return target, nil
@@ -163,46 +158,25 @@ func (s *Service) Redeem(ctx context.Context, who vault.Requester, token string)
 // resolveTarget turns a credential identifier into somewhere to send a browser, checking
 // entitlement on the way.
 func (s *Service) resolveTarget(ctx context.Context, who vault.Requester, credentialID string) (*Target, error) {
-	var label, hostPattern string
-	var launchURL sql.NullString
-
-	err := s.db.QueryRowContext(ctx, `
-		SELECT label, host_pattern, launch_url FROM credentials WHERE id = ? AND enabled = 1`,
-		credentialID).Scan(&label, &hostPattern, &launchURL)
-
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil, ErrNoTarget
-	case err != nil:
-		return nil, fmt.Errorf("enrol: reading the credential: %w", err)
+	candidate, err := s.resolver.FindByID(ctx, who, credentialID)
+	if err != nil {
+		var denial *vault.Denial
+		if errors.As(err, &denial) {
+			return nil, ErrNotEntitled
+		}
+		return nil, err
 	}
 
-	// The destination is worked out first. A credential with no usable address is a
-	// configuration problem, and reporting it as "you are not entitled" would send an
-	// administrator looking in entirely the wrong place.
-	destination, err := destinationFor(hostPattern, launchURL.String)
+	// The destination comes last only in the sense that entitlement decides first. A
+	// credential with no usable address is a configuration problem, and reporting that as
+	// "you are not entitled" would send an administrator looking in the wrong place —
+	// which is why the two errors stay distinct.
+	destination, err := destinationFor(candidate.HostPattern, candidate.LaunchURL)
 	if err != nil {
 		return nil, err
 	}
 
-	parsed, err := url.Parse(destination)
-	if err != nil {
-		return nil, fmt.Errorf("enrol: the destination is not a URL: %w", err)
-	}
-
-	// Entitlement is checked against the host somebody would actually be sent to, not
-	// against the pattern. Those can differ, and the destination is the one that matters.
-	candidate, err := s.resolver.Find(ctx, who, parsed.Hostname())
-	if err != nil || candidate.ID != credentialID {
-		return nil, ErrNotEntitled
-	}
-
-	return &Target{
-		CredentialID: credentialID,
-		Label:        label,
-		Host:         parsed.Hostname(),
-		LaunchURL:    destination,
-	}, nil
+	return &Target{Label: candidate.Label, LaunchURL: destination.String()}, nil
 }
 
 // destinationFor works out where to send the browser.
@@ -213,39 +187,42 @@ func (s *Service) resolveTarget(ctx context.Context, who vault.Requester, creden
 //
 // Without one, an exact host pattern is enough. A wildcard is not — it names a set, and
 // guessing a member of it is how somebody ends up on the wrong system.
-func destinationFor(hostPattern, launchURL string) (string, error) {
-	if launchURL != "" {
-		parsed, err := url.Parse(launchURL)
-		if err != nil {
-			return "", fmt.Errorf("enrol: the configured address for this application is not a URL: %w", err)
+func destinationFor(hostPattern, launchURL string) (*url.URL, error) {
+	if launchURL == "" {
+		if strings.Contains(hostPattern, "*") {
+			return nil, fmt.Errorf(
+				"enrol: %q matches several hosts, so there is no single place to send anybody; give this credential a launch address",
+				hostPattern)
 		}
-		if parsed.Scheme != "https" && parsed.Scheme != "http" {
-			return "", errors.New("enrol: the configured address for this application is not a web address")
-		}
-		if parsed.Host == "" {
-			return "", errors.New("enrol: the configured address for this application names no host")
-		}
-		if !vault.MatchHost(hostPattern, parsed.Hostname()) {
-			// Catches an address that has drifted from the credential it belongs to,
-			// which would otherwise send somebody somewhere the credential does not cover.
-			return "", fmt.Errorf("enrol: the configured address %q is outside the credential's host pattern %q",
-				parsed.Host, hostPattern)
-		}
-		return parsed.String(), nil
+		return url.Parse("https://" + hostPattern + "/")
 	}
 
-	if strings.Contains(hostPattern, "*") {
-		return "", fmt.Errorf(
-			"enrol: %q matches several hosts, so there is no single place to send anybody; give this credential a launch address",
-			hostPattern)
+	parsed, err := url.Parse(launchURL)
+	if err != nil {
+		return nil, fmt.Errorf("enrol: the configured address for this application is not a URL: %w", err)
 	}
-	return "https://" + hostPattern + "/", nil
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
+		return nil, errors.New("enrol: the configured address for this application is not a web address")
+	}
+	if parsed.Host == "" {
+		return nil, errors.New("enrol: the configured address for this application names no host")
+	}
+	if !vault.MatchHost(hostPattern, parsed.Hostname()) {
+		// Catches an address that has drifted from the credential it belongs to, which
+		// would otherwise send somebody somewhere the credential does not cover.
+		return nil, fmt.Errorf("enrol: the configured address %q is outside the credential's host pattern %q",
+			parsed.Host, hostPattern)
+	}
+	return parsed, nil
 }
 
-// Sweep removes expired and consumed targets.
+// Sweep removes expired targets.
+//
+// Redeemed ones are already gone, so this only clears the ones nobody came back for — an
+// indexed range delete rather than a scan.
 func (s *Service) Sweep(ctx context.Context) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
-		"DELETE FROM enrolment_targets WHERE expires_at < ? OR consumed_at IS NOT NULL",
+		"DELETE FROM enrolment_targets WHERE expires_at < ?",
 		ts(s.clock.Now().UTC()))
 	if err != nil {
 		return 0, fmt.Errorf("enrol: sweeping targets: %w", err)

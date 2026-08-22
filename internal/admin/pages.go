@@ -34,6 +34,7 @@ type credentialRow struct {
 	ID           string
 	Label        string
 	HostPattern  string
+	LaunchURL    string
 	AllowedGroup string
 	AllowedUser  string
 	RequireACR   string
@@ -214,10 +215,11 @@ func (s *Server) handleCredentialCreate(w http.ResponseWriter, r *http.Request) 
 	now := s.deps.Source.Clock.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := s.deps.DB.ExecContext(r.Context(), `
 		INSERT INTO credentials
-			(id, label, host_pattern, username_ref, password_ref, totp_seed_ref,
+			(id, label, host_pattern, launch_url, username_ref, password_ref, totp_seed_ref,
 			 allowed_group, allowed_user_sub, created_by, created_at, updated_by, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, label, host, usernameRef, passwordRef, totpRef,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, label, host, nullIfEmpty(strings.TrimSpace(r.PostFormValue("launch_url"))),
+		usernameRef, passwordRef, totpRef,
 		nullIfEmpty(group), nullIfEmpty(user), sess.PrincipalID, now, sess.PrincipalID, now,
 	); err != nil {
 		s.deps.Logger.Error("creating a credential", "error", err)
@@ -255,10 +257,12 @@ func (s *Server) handleCredentialEdit(w http.ResponseWriter, r *http.Request) {
 
 	var c credentialRow
 	err := s.deps.DB.QueryRowContext(r.Context(), `
-		SELECT id, label, host_pattern, COALESCE(allowed_group, ''), COALESCE(allowed_user_sub, ''),
+		SELECT id, label, host_pattern, COALESCE(launch_url, ''),
+		       COALESCE(allowed_group, ''), COALESCE(allowed_user_sub, ''),
 		       COALESCE(require_acr, ''), enabled, COALESCE(paused_reason, '')
 		FROM credentials WHERE id = ?`, r.PathValue("id"),
-	).Scan(&c.ID, &c.Label, &c.HostPattern, &c.AllowedGroup, &c.AllowedUser, &c.RequireACR, &c.Enabled, &c.PausedReason)
+	).Scan(&c.ID, &c.Label, &c.HostPattern, &c.LaunchURL, &c.AllowedGroup, &c.AllowedUser,
+		&c.RequireACR, &c.Enabled, &c.PausedReason)
 
 	if err == sql.ErrNoRows {
 		s.fail(w, r, http.StatusNotFound, "error.notFound")
@@ -320,12 +324,13 @@ func (s *Server) handleCredentialUpdate(w http.ResponseWriter, r *http.Request) 
 	now := s.deps.Source.Clock.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := s.deps.DB.ExecContext(r.Context(), `
 		UPDATE credentials
-		SET label = ?, host_pattern = ?, allowed_group = ?, allowed_user_sub = ?,
+		SET label = ?, host_pattern = ?, launch_url = ?, allowed_group = ?, allowed_user_sub = ?,
 		    require_acr = ?, enabled = ?, paused_reason = ?,
 		    fail_count = CASE WHEN ? IS NULL THEN 0 ELSE fail_count END,
 		    updated_by = ?, updated_at = ?
 		WHERE id = ?`,
 		strings.TrimSpace(r.PostFormValue("label")), strings.TrimSpace(r.PostFormValue("host_pattern")),
+		nullIfEmpty(strings.TrimSpace(r.PostFormValue("launch_url"))),
 		nullIfEmpty(group), nullIfEmpty(user), nullIfEmpty(strings.TrimSpace(r.PostFormValue("require_acr"))),
 		r.PostFormValue("enabled") != "", pausedReason, pausedReason,
 		sess.PrincipalID, now, id,

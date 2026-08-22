@@ -5,8 +5,10 @@
 // sharing any of it would make the compromise of one server the compromise of all.
 
 import { readLocal, writeLocal, readManaged } from "../common/browser.js";
+import { identifierFor } from "../common/origin.js";
 
-const SERVERS_KEY = "falh.servers";
+/** The storage key the configured servers live under. Watched, so registrations follow. */
+export const SERVERS_KEY = "falh.servers";
 const CHOICES_KEY = "falh.serverChoices";
 
 /**
@@ -33,6 +35,12 @@ export async function servers() {
   return [...byId.values()];
 }
 
+/** The configured server for an origin, or null. One definition, three callers. */
+export async function serverFor(url) {
+  const id = identifierFor(url);
+  return (await servers()).find((s) => s.id === id) ?? null;
+}
+
 export async function addServer(server) {
   const local = await readLocal(SERVERS_KEY, []);
   const id = identifierFor(server.url);
@@ -45,15 +53,6 @@ export async function removeServer(url) {
   const id = identifierFor(url);
   await writeLocal(SERVERS_KEY, local.filter((s) => identifierFor(s.url) !== id));
   await forgetChoicesFor(id);
-}
-
-/** A stable identifier derived from the URL, used to key keys, sessions and choices. */
-export function identifierFor(url) {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return String(url);
-  }
 }
 
 /**

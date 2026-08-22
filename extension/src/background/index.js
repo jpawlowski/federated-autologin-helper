@@ -6,13 +6,14 @@
 
 import { runtime, lockDownSessionStorage, readManaged } from "../common/browser.js";
 import { hostOf, bestMatch } from "../common/policy.js";
-import { servers, resolveServer } from "./servers.js";
+import { servers, resolveServer, SERVERS_KEY } from "./servers.js";
 import { policyFor } from "./policy-sync.js";
 import { granted } from "./permissions.js";
-import { onNavigation, handleMessage } from "./coordinator.js";
+import { onNavigation, handleMessage, syncHandshakeScript } from "./coordinator.js";
 
 runtime.runtime.onInstalled.addListener(async (details) => {
   await lockDownSessionStorage();
+  await syncHandshakeScript();
 
   // On a fresh install, open the setup page.
   //
@@ -30,6 +31,16 @@ runtime.runtime.onInstalled.addListener(async (details) => {
 
 runtime.runtime.onStartup?.addListener(async () => {
   await lockDownSessionStorage();
+  await syncHandshakeScript();
+});
+
+// Whoever changes the server list — the options page, the setup page, enterprise policy —
+// the registration follows. Watching the store rather than wrapping every writer means a
+// new writer cannot forget to do it.
+runtime.storage.onChanged.addListener((changes, area) => {
+  if (area === "managed" || (area === "local" && SERVERS_KEY in changes)) {
+    syncHandshakeScript().catch(() => {});
+  }
 });
 
 // A page load is the only thing that starts anything. Nothing polls tabs, and nothing

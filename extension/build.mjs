@@ -23,6 +23,7 @@ const targets = [
 const entryPoints = {
   background: "src/background/index.js",
   content: "src/content/index.js",
+  handshake: "src/content/handshake.js",
   options: "src/options/options.js",
   enrol: "src/options/enrol.js",
 };

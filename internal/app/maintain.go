@@ -54,6 +54,14 @@ func (a *App) Maintain(ctx context.Context, dryRun bool, out io.Writer) error {
 		}
 		result.SessionsSwept += int64(a.SweepProxySessions())
 
+		// An enrollment target is a record of where somebody was sent. It is useless after
+		// twenty minutes and should not outlive its purpose by longer than the sweep.
+		if a.Enrol != nil {
+			if swept, err := a.Enrol.Sweep(ctx); err == nil {
+				result.SessionsSwept += swept
+			}
+		}
+
 		// Orphaned ciphertext is dead weight and needless exposure.
 		if a.SQLiteStore != nil {
 			if orphans, err := a.SQLiteStore.GarbageCollect(ctx, false); err == nil {

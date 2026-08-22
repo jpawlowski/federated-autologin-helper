@@ -137,8 +137,10 @@ func Load(getenv func(string) string) (*Config, error) {
 	e := env{get: getenv}
 
 	cfg := &Config{
-		Addr:           e.str("ADDR", "127.0.0.1:8080"),
-		PublicURL:      e.str("PUBLIC_URL", ""),
+		Addr: e.str("ADDR", "127.0.0.1:8080"),
+		// Normalised once. Four places used to trim this, and the one that forgot
+		// produced a doubled slash.
+		PublicURL:      strings.TrimRight(e.str("PUBLIC_URL", ""), "/"),
 		TrustedProxies: e.list("TRUSTED_PROXIES"),
 
 		DataDir:       e.str("DATA_DIR", "/data"),

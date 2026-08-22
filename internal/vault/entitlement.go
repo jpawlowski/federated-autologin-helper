@@ -35,6 +35,7 @@ type Candidate struct {
 	ID           string
 	Label        string
 	HostPattern  string
+	LaunchURL    string
 	ProfileID    string
 	UsernameRef  string
 	PasswordRef  string
@@ -75,10 +76,7 @@ func NewResolver(db *sql.DB, store secrets.SecretStore, c clock.Clock) *Resolver
 // pattern wins, so a narrow entry is not shadowed by a broad wildcard.
 func (r *Resolver) Find(ctx context.Context, who Requester, host string) (*Candidate, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, label, host_pattern, COALESCE(login_profile_id, ''),
-		       username_ref, password_ref, COALESCE(totp_seed_ref, ''),
-		       COALESCE(allowed_group, ''), COALESCE(allowed_user_sub, ''),
-		       COALESCE(require_acr, ''), enabled, COALESCE(paused_reason, '')
+		SELECT `+credentialColumns+`
 		FROM credentials`)
 	if err != nil {
 		return nil, fmt.Errorf("vault: listing credentials: %w", err)
@@ -95,9 +93,7 @@ func (r *Resolver) Find(ctx context.Context, who Requester, host string) (*Candi
 
 	for rows.Next() {
 		var c Candidate
-		if err := rows.Scan(&c.ID, &c.Label, &c.HostPattern, &c.ProfileID,
-			&c.UsernameRef, &c.PasswordRef, &c.TOTPSeedRef,
-			&c.AllowedGroup, &c.AllowedUser, &c.RequireACR, &c.Enabled, &c.PausedReason); err != nil {
+		if err := scanCandidate(rows, &c); err != nil {
 			return nil, fmt.Errorf("vault: reading a credential: %w", err)
 		}
 		if !MatchHost(c.HostPattern, host) {
@@ -143,6 +139,67 @@ func (r *Resolver) Find(ctx context.Context, who Requester, host string) (*Candi
 	}
 
 	return &best, nil
+}
+
+// credentialColumns is the one column list both lookups read, so a column added for one
+// cannot be forgotten by the other.
+const credentialColumns = `id, label, host_pattern, COALESCE(launch_url, ''),
+		       COALESCE(login_profile_id, ''),
+		       username_ref, password_ref, COALESCE(totp_seed_ref, ''),
+		       COALESCE(allowed_group, ''), COALESCE(allowed_user_sub, ''),
+		       COALESCE(require_acr, ''), enabled, COALESCE(paused_reason, '')`
+
+func scanCandidate(row interface{ Scan(...any) error }, c *Candidate) error {
+	return row.Scan(&c.ID, &c.Label, &c.HostPattern, &c.LaunchURL, &c.ProfileID,
+		&c.UsernameRef, &c.PasswordRef, &c.TOTPSeedRef,
+		&c.AllowedGroup, &c.AllowedUser, &c.RequireACR, &c.Enabled, &c.PausedReason)
+}
+
+// FindByID answers whether this requester may use one particular credential.
+//
+// That is a different question from the one Find answers, and asking Find instead gets it
+// wrong: somebody entitled to a group credential may also hold a personal one for the same
+// host, and Find would rightly prefer the personal one — which says nothing about whether
+// the group credential was theirs to use. Comparing Find's answer to an identifier would
+// refuse them their own application.
+func (r *Resolver) FindByID(ctx context.Context, who Requester, id string) (*Candidate, error) {
+	var c Candidate
+	err := scanCandidate(r.db.QueryRowContext(ctx,
+		`SELECT `+credentialColumns+` FROM credentials WHERE id = ?`, id), &c)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, &Denial{Reason: audit.DenyNoCredential, Detail: "no such credential"}
+	case err != nil:
+		return nil, fmt.Errorf("vault: reading a credential: %w", err)
+	}
+
+	switch {
+	case c.AllowedUser != "" && c.AllowedUser == who.Subject:
+		c.Personal = true
+	case c.AllowedGroup != "" && holds(who.Groups, c.AllowedGroup):
+		// Entitled through the group.
+	default:
+		return nil, &Denial{Reason: audit.DenyNoEntitlement, Detail: "this credential is not available to you"}
+	}
+
+	switch {
+	case !c.Enabled:
+		return nil, &Denial{Reason: audit.DenyCredentialDisabled, Detail: "this credential is disabled"}
+	case c.PausedReason != "":
+		return nil, &Denial{Reason: audit.DenyCredentialPaused, Detail: c.PausedReason}
+	}
+
+	return &c, nil
+}
+
+func holds(groups []string, want string) bool {
+	for _, g := range groups {
+		if g == want {
+			return true
+		}
+	}
+	return false
 }
 
 // Release reads the secret material and computes the one-time code.

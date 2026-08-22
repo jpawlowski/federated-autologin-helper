@@ -57,8 +57,13 @@ So the page calls out and waits about a second and a half. Silence is treated as
 which covers both "not installed" and "installed but not allowed to read this page". Those
 need the same guidance anyway, so nothing is lost by not distinguishing them.
 
-It keeps listening afterwards, so somebody who installs in another tab and comes back does
-not have to press anything.
+What answers is a small script the extension registers for the addresses of the servers it
+has been given — not the one that fills in sign-in forms, which only ever runs on hosts a
+server's policy names, and a FALH server's own address is not one of those.
+
+That registration takes effect from the next page load onwards, so somebody who installs in
+another tab and comes back finds the page reloading itself once rather than answering in
+place.
 
 ## What makes this safe to click
 

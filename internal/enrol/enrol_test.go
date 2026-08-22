@@ -11,7 +11,6 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/clock"
 	"github.com/jpawlowski/federated-autologin-helper/internal/crypto"
 	"github.com/jpawlowski/federated-autologin-helper/internal/enrol"
-	"github.com/jpawlowski/federated-autologin-helper/internal/secrets"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/keyprovider/local"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/sqlitestore"
 	"github.com/jpawlowski/federated-autologin-helper/internal/store"
@@ -38,8 +37,8 @@ func TestRememberAndRedeem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Redeem: %v", err)
 	}
-	if redeemed.CredentialID != "c1" {
-		t.Errorf("redeemed %q, want c1", redeemed.CredentialID)
+	if redeemed.LaunchURL != "https://app.intern/start" || redeemed.Label != "c1" {
+		t.Errorf("redeemed %+v", redeemed)
 	}
 }
 
@@ -198,28 +197,70 @@ func TestResolve_DerivesADestinationFromAnExactHost(t *testing.T) {
 	}
 }
 
-func TestSweep_RemovesExpiredAndConsumedTargets(t *testing.T) {
+// A person may hold a personal credential for a host and also be entitled to a group one.
+// Resolving the tile by host would return the personal credential, and comparing that to
+// the identifier they clicked would refuse them their own application.
+func TestRemember_GroupCredential_WhenAPersonalOneCoversTheSameHost(t *testing.T) {
+	t.Parallel()
+
+	s, db, _ := newService(t)
+	addCredential(t, db, "shared", "app.intern", "it-admins", "https://app.intern/start")
+	addPersonalCredential(t, db, "mine", "app.intern", "user-1")
+
+	who := vault.Requester{PrincipalID: "p1", Subject: "user-1", Groups: []string{"it-admins"}}
+
+	if _, _, err := s.Remember(t.Context(), who, "shared"); err != nil {
+		t.Fatalf("Remember the group credential: %v", err)
+	}
+}
+
+func TestRedeem_RemovesTheRow(t *testing.T) {
+	t.Parallel()
+
+	s, db, _ := newService(t)
+	addCredential(t, db, "c1", "app.intern", "it-admins", "")
+	who := vault.Requester{PrincipalID: "p1", Groups: []string{"it-admins"}}
+
+	token, _, _ := s.Remember(t.Context(), who, "c1")
+	if _, err := s.Redeem(t.Context(), who, token); err != nil {
+		t.Fatalf("Redeem: %v", err)
+	}
+
+	// Single use is enforced by the row's absence, which also means a record of where
+	// somebody was sent does not linger once it has served its one purpose.
+	var left int
+	if err := db.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM enrolment_targets WHERE id = ?", token).Scan(&left); err != nil {
+		t.Fatalf("counting: %v", err)
+	}
+	if left != 0 {
+		t.Errorf("the redeemed target is still stored")
+	}
+}
+
+func TestSweep_RemovesExpiredTargets(t *testing.T) {
 	t.Parallel()
 
 	s, db, fixed := newService(t)
 	addCredential(t, db, "c1", "app.intern", "it-admins", "")
 	who := vault.Requester{PrincipalID: "p1", Groups: []string{"it-admins"}}
 
-	used, _, _ := s.Remember(t.Context(), who, "c1")
-	if _, err := s.Redeem(t.Context(), who, used); err != nil {
-		t.Fatalf("Redeem: %v", err)
-	}
 	if _, _, err := s.Remember(t.Context(), who, "c1"); err != nil {
 		t.Fatalf("Remember: %v", err)
 	}
 
-	fixed.Advance(time.Minute)
+	// Still usable, so still there.
+	if n, err := s.Sweep(t.Context()); err != nil || n != 0 {
+		t.Fatalf("Sweep before expiry = %d, %v", n, err)
+	}
+
+	fixed.Advance(enrol.TargetLifetime + time.Minute)
 	n, err := s.Sweep(t.Context())
 	if err != nil {
 		t.Fatalf("Sweep: %v", err)
 	}
 	if n != 1 {
-		t.Errorf("swept %d, want the consumed one only", n)
+		t.Errorf("swept %d, want the expired one", n)
 	}
 }
 
@@ -266,6 +307,20 @@ func makePrincipal(t *testing.T, db *store.DB, id string) {
 	}
 }
 
+func addPersonalCredential(t *testing.T, db *store.DB, id, host, subject string) {
+	t.Helper()
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO credentials (id, label, host_pattern, username_ref, password_ref,
+		                         allowed_user_sub, created_by, created_at, updated_by, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 'admin', ?, 'admin', ?)`,
+		id, id, host,
+		"falh+sqlite://"+id+"#username", "falh+sqlite://"+id+"#password",
+		subject, now, now); err != nil {
+		t.Fatalf("adding a personal credential: %v", err)
+	}
+}
+
 func addCredential(t *testing.T, db *store.DB, id, host, group, launchURL string) {
 	t.Helper()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
@@ -283,5 +338,4 @@ func addCredential(t *testing.T, db *store.DB, id, host, group, launchURL string
 		group, now, now); err != nil {
 		t.Fatalf("adding a credential: %v", err)
 	}
-	_ = secrets.BackendSQLite
 }

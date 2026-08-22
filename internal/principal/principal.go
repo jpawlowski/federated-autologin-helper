@@ -22,6 +22,43 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/clock"
 )
 
+// GroupsAndSubject reports what an entitlement decision needs to know about a principal:
+// the raw group values from their last sign-in, and the federated subject that a personal
+// credential could name.
+//
+// Groups are the untranslated claim from the identity provider, which is also what an
+// administrator typed against a credential. The derived roles are a different thing and
+// cannot stand in for them.
+//
+// One implementation, because the copies had already disagreed: one of them omitted
+// disabled_at and so accepted a subject from a binding that had been switched off.
+func (s *Store) GroupsAndSubject(ctx context.Context, principalID string) ([]string, string, error) {
+	var groupsJSON string
+	if err := s.db.QueryRowContext(ctx,
+		"SELECT last_groups_json FROM principals WHERE id = ?", principalID,
+	).Scan(&groupsJSON); err != nil {
+		return nil, "", err
+	}
+
+	var groups []string
+	if err := json.Unmarshal([]byte(groupsJSON), &groups); err != nil {
+		return nil, "", err
+	}
+
+	// A person may hold several federated bindings after a link; any of their subjects
+	// can carry a personal credential, so the first usable one is taken.
+	var subject string
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT subject FROM principal_bindings
+		WHERE principal_id = ? AND kind = 'oidc' AND disabled_at IS NULL
+		ORDER BY created_at LIMIT 1`, principalID,
+	).Scan(&subject); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, "", err
+	}
+
+	return groups, subject, nil
+}
+
 // ErrNotFound reports that no principal matches.
 var ErrNotFound = errors.New("principal: not found")
 

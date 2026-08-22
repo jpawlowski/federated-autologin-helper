@@ -111,18 +111,10 @@ func (a *App) identifyForProxy(r *http.Request) (vault.Requester, bool) {
 		return vault.Requester{}, false
 	}
 
-	var groupsJSON string
-	if err := a.DB.QueryRowContext(r.Context(),
-		"SELECT last_groups_json FROM principals WHERE id = ?", sess.PrincipalID).Scan(&groupsJSON); err != nil {
+	groups, subject, err := a.Principals.GroupsAndSubject(r.Context(), sess.PrincipalID)
+	if err != nil {
 		return vault.Requester{}, false
 	}
-	var groups []string
-	_ = json.Unmarshal([]byte(groupsJSON), &groups)
-
-	var subject string
-	_ = a.DB.QueryRowContext(r.Context(),
-		"SELECT subject FROM principal_bindings WHERE principal_id = ? AND kind = 'oidc' LIMIT 1",
-		sess.PrincipalID).Scan(&subject)
 
 	return vault.Requester{
 		PrincipalID: sess.PrincipalID,

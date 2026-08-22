@@ -8,8 +8,7 @@
 // Firefox cannot be linked to from a web page — it assigns a random per-profile UUID for
 // moz-extension:// URLs — so it opens on installation and asks for the address instead.
 
-import { runtime } from "../common/browser.js";
-import { addServer, servers, identifierFor } from "../background/servers.js";
+import { addServer, serverFor } from "../background/servers.js";
 import { request } from "../background/permissions.js";
 
 const $ = (id) => document.getElementById(id);
@@ -47,6 +46,22 @@ function fail(message) {
 
 function show(section) {
   for (const id of ["proposal", "manual", "done"]) $(id).hidden = id !== section;
+}
+
+/**
+ * The last panel: what happened, and the way on to the application if there is one.
+ *
+ * The link is the one place the extension turns an opaque token into a navigation, so it
+ * is built here and nowhere else.
+ */
+function showDone(text, origin, target) {
+  $("done-text").textContent = text;
+  if (target) {
+    const go = $("go");
+    go.href = new URL(`/enrol/target/${encodeURIComponent(target)}`, origin).toString();
+    go.hidden = false;
+  }
+  show("done");
 }
 
 let pending = null;
@@ -88,13 +103,7 @@ $("confirm").addEventListener("click", async () => {
   // for a list nobody has seen yet would be a worse prompt.
   await request([new URL(origin).hostname]);
 
-  $("done-text").textContent = `${config.label ?? origin} added.`;
-  if (target) {
-    const go = $("go");
-    go.href = new URL(`/enrol/target/${encodeURIComponent(target)}`, origin).toString();
-    go.hidden = false;
-  }
-  show("done");
+  showDone(`${config.label ?? origin} added.`, origin, target);
 });
 
 $("cancel").addEventListener("click", () => {
@@ -133,15 +142,8 @@ async function start() {
   }
 
   // Already configured: say so rather than proposing it again.
-  const existing = await servers();
-  if (existing.some((s) => s.id === identifierFor(origin))) {
-    $("done-text").textContent = "This server is already set up.";
-    if (proposal.target) {
-      const go = $("go");
-      go.href = new URL(`/enrol/target/${encodeURIComponent(proposal.target)}`, origin).toString();
-      go.hidden = false;
-    }
-    show("done");
+  if (await serverFor(origin)) {
+    showDone("This server is already set up.", origin, proposal.target);
     return;
   }
 
@@ -149,9 +151,3 @@ async function start() {
 }
 
 start();
-
-// Opening this page on installation is what makes Firefox workable at all: a web page
-// cannot link to it there, so the extension has to bring somebody here itself.
-export function openOnInstall() {
-  runtime.runtime.openOptionsPage?.();
-}

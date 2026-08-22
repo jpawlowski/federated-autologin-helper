@@ -10,14 +10,14 @@ ALTER TABLE credentials ADD COLUMN launch_url TEXT;
 -- The target is stored as a credential identifier and resolved server-side. A token that
 -- could carry a URL would be an open redirect, and at exactly the moment somebody is being
 -- asked to trust the thing.
+--
+-- Redeeming deletes the row: single use is enforced by its absence rather than by a flag,
+-- which also means a record of where somebody was sent does not outlive its one use.
 CREATE TABLE enrolment_targets (
     id            TEXT PRIMARY KEY,
-    principal_id  TEXT REFERENCES principals (id) ON DELETE CASCADE,
+    principal_id  TEXT NOT NULL REFERENCES principals (id) ON DELETE CASCADE,
     credential_id TEXT REFERENCES credentials (id) ON DELETE CASCADE,
     created_at    TEXT NOT NULL,
-    expires_at    TEXT NOT NULL,
-    -- Single use. A link that stays valid is a link that can be replayed out of a browser
-    -- history or a chat message.
-    consumed_at   TEXT
+    expires_at    TEXT NOT NULL
 );
 CREATE INDEX enrolment_targets_expiry_idx ON enrolment_targets (expires_at);

@@ -197,7 +197,7 @@ func (s *Server) verifyProof(r *http.Request, token string) (*dpop.Proof, error)
 // absoluteURL rebuilds the URL the client signed. Behind a reverse proxy the request's
 // own URL is missing the scheme and host, so the configured public URL supplies them.
 func (s *Server) absoluteURL(r *http.Request) string {
-	base := strings.TrimRight(s.deps.PublicURL, "/")
+	base := s.deps.PublicURL
 	if base == "" {
 		scheme := "https"
 		if r.TLS == nil {

@@ -562,36 +562,7 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 // provider, which is also what an administrator typed against the credential. The derived
 // roles are a different thing and cannot stand in for them.
 func (s *Server) groupsAndSubject(r *http.Request, sc *sessionContext) (groups []string, subject string, err error) {
-	var groupsJSON string
-	if err := s.deps.DB.QueryRowContext(r.Context(),
-		"SELECT last_groups_json FROM principals WHERE id = ?", sc.claims.PrincipalID,
-	).Scan(&groupsJSON); err != nil {
-		return nil, "", err
-	}
-	if err := json.Unmarshal([]byte(groupsJSON), &groups); err != nil {
-		return nil, "", err
-	}
-
-	// A person may hold several federated bindings after a link; any of their subjects
-	// can carry a personal credential, so all are considered.
-	rows, err := s.deps.DB.QueryContext(r.Context(),
-		"SELECT subject FROM principal_bindings WHERE principal_id = ? AND kind = 'oidc' AND disabled_at IS NULL",
-		sc.claims.PrincipalID)
-	if err != nil {
-		return nil, "", err
-	}
-	defer func() { _ = rows.Close() }()
-
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			return nil, "", err
-		}
-		if subject == "" {
-			subject = s
-		}
-	}
-	return groups, subject, rows.Err()
+	return s.deps.Principals.GroupsAndSubject(r.Context(), sc.claims.PrincipalID)
 }
 
 func newAttemptID(sessionID, host string, now time.Time) string {

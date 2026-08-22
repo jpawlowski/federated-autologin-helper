@@ -5,7 +5,7 @@
 
 import { runtime, readManaged } from "../common/browser.js";
 import { hostOf, bestMatch } from "../common/policy.js";
-import { servers, resolveServer, rememberChoice, identifierFor } from "./servers.js";
+import { servers, resolveServer, rememberChoice, serverFor } from "./servers.js";
 import { policyFor } from "./policy-sync.js";
 import { granted } from "./permissions.js";
 import { accessTokenFor, endSession } from "./auth.js";
@@ -74,6 +74,58 @@ function describe({ server, entry }) {
     approved: entry.approved,
     mode: entry.mode,
   };
+}
+
+/** The identifier of the registered handshake script, so it can be updated in place. */
+const HANDSHAKE_SCRIPT_ID = "falh-enrolment-handshake";
+
+/**
+ * Registers the enrollment handshake on the origins of the configured servers.
+ *
+ * It cannot ride along with the executor: that is injected only for hosts a server's
+ * policy names, and a FALH server's own address is not one of them — so on the browser
+ * this feature exists for, the page would never be answered at all.
+ *
+ * Only origins the browser has already granted are registered. An origin it has not is
+ * indistinguishable, from the page's side, from an extension that is not installed — and
+ * both need the same guidance, so nothing is lost by not distinguishing them.
+ */
+export async function syncHandshakeScript() {
+  const scripting = runtime.scripting;
+  if (!scripting?.registerContentScripts) return;
+
+  const configured = await servers();
+  const permitted = new Set(await granted(configured.map((s) => hostOf(s.url)).filter(Boolean)));
+  const matches = configured
+    .filter((s) => permitted.has(hostOf(s.url)))
+    .map((s) => `${s.id}/*`);
+
+  const existing = await scripting
+    .getRegisteredContentScripts({ ids: [HANDSHAKE_SCRIPT_ID] })
+    .catch(() => []);
+
+  try {
+    if (matches.length === 0) {
+      if (existing.length > 0) await scripting.unregisterContentScripts({ ids: [HANDSHAKE_SCRIPT_ID] });
+      return;
+    }
+
+    const script = {
+      id: HANDSHAKE_SCRIPT_ID,
+      js: ["handshake.js"],
+      matches,
+      // The page asks as soon as it loads and postMessage is not buffered, so a listener
+      // registered any later simply misses the question.
+      runAt: "document_start",
+      persistAcrossSessions: true,
+    };
+
+    if (existing.length > 0) await scripting.updateContentScripts([script]);
+    else await scripting.registerContentScripts([script]);
+  } catch {
+    // Nothing here is worth reporting: the page falls back to its install guidance, which
+    // is the correct outcome for a browser that cannot answer.
+  }
 }
 
 async function injectExecutor(tabId, frameId) {
@@ -220,8 +272,7 @@ async function requestCredentials(tabId, message) {
  * a content script to relay the question.
  */
 async function enrolStatus(origin) {
-  const configured = await servers();
-  const match = configured.find((s) => s.id === identifierFor(origin));
+  const match = await serverFor(origin);
   return { ok: true, configured: Boolean(match), managed: Boolean(match?.managed) };
 }
 

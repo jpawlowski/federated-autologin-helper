@@ -16,33 +16,40 @@ const config = JSON.parse(document.getElementById("enrol-config").textContent);
 // instructions at somebody who needs none.
 const HANDSHAKE_TIMEOUT_MS = 1500;
 
+// Adding a server opens a confirmation the person has to read, so this waits far longer.
+const CONFIGURE_TIMEOUT_MS = 30_000;
+
+const SECTIONS = ["ready", "configure", "install", "managed"];
 const heading = document.getElementById("heading");
 const lede = document.getElementById("lede");
 
+/** Shows one section, and takes the page's heading from that same section. */
 function show(section) {
-  for (const id of ["ready", "configure", "install", "managed"]) {
+  for (const id of SECTIONS) {
     document.getElementById(id).hidden = id !== section;
   }
+  heading.textContent = document.querySelector(`#${section} h2`).textContent;
+  lede.textContent = document.querySelector(`#${section} p`).textContent;
 }
 
-function setTitle(title, body) {
-  heading.textContent = title;
-  lede.textContent = body;
-}
-
-/** Sends the extension's own content script a question, and resolves with its answer. */
-function handshake() {
+/**
+ * Asks the extension's content script something, and resolves with its answer.
+ *
+ * The origin and source checks are the actual trust boundary here, which is why there is
+ * one copy of them rather than one per question.
+ */
+function ask(outgoing, expected, timeoutMs) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       window.removeEventListener("message", onMessage);
       resolve(null);
-    }, HANDSHAKE_TIMEOUT_MS);
+    }, timeoutMs);
 
     function onMessage(event) {
       // Only our own page's content script. A message from an iframe or another origin
       // is not an answer to this.
       if (event.source !== window || event.origin !== window.location.origin) return;
-      if (event.data?.falh !== "here") return;
+      if (event.data?.falh !== expected) return;
 
       clearTimeout(timer);
       window.removeEventListener("message", onMessage);
@@ -50,70 +57,43 @@ function handshake() {
     }
 
     window.addEventListener("message", onMessage);
-    window.postMessage({ falh: "hello", server: config.server }, window.location.origin);
+    window.postMessage(outgoing, window.location.origin);
   });
 }
 
-/** Asks the extension to add this server, and waits for it to confirm. */
-function requestConfiguration() {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      window.removeEventListener("message", onMessage);
-      resolve(false);
-    }, 30_000);
+const handshake = () =>
+  ask({ falh: "hello", server: config.server }, "here", HANDSHAKE_TIMEOUT_MS);
 
-    function onMessage(event) {
-      if (event.source !== window || event.origin !== window.location.origin) return;
-      if (event.data?.falh !== "configured") return;
-
-      clearTimeout(timer);
-      window.removeEventListener("message", onMessage);
-      resolve(Boolean(event.data.ok));
-    }
-
-    window.addEventListener("message", onMessage);
-    // The page can only ever propose its own origin, and the extension confirms in its
-    // own interface. A hostile site can at most offer to add itself.
-    window.postMessage({ falh: "configure", server: config.server }, window.location.origin);
-  });
-}
+// The page can only ever propose its own origin, and the extension confirms in its own
+// interface. A hostile site can at most offer to add itself.
+const requestConfiguration = async () =>
+  Boolean((await ask({ falh: "configure", server: config.server }, "configured", CONFIGURE_TIMEOUT_MS))?.ok);
 
 function continueToApp() {
   if (!config.token) {
     // Set up without a particular destination, which is a perfectly good outcome.
-    setTitle(
-      document.querySelector("#ready h2").textContent,
-      document.querySelector("#ready p").textContent,
-    );
+    show("ready");
     return;
   }
   window.location.href = `/enrol/target/${encodeURIComponent(config.token)}`;
 }
 
-function browserFamily() {
-  const agent = navigator.userAgent;
-  if (agent.includes("Firefox/")) return "firefox";
-  if (agent.includes("Edg/")) return "chrome";
-  if (agent.includes("Chrome/")) return "chrome";
-  return "other";
-}
-
 function prepareInstallStep() {
-  const family = browserFamily();
-  const store = document.getElementById("store-link");
+  // Only Firefox needs different instructions. Everything else is handed the same store
+  // link and the same one-click setup, including browsers we have not heard of.
+  const isFirefox = navigator.userAgent.includes("Firefox/");
 
-  store.href = family === "firefox"
+  document.getElementById("store-link").href = isFirefox
     ? "https://addons.mozilla.org/firefox/addon/federated-autologin-helper/"
     : "https://chromewebstore.google.com/detail/federated-autologin-helper";
 
   // Chrome can be handed a link straight into the extension's own setup page, with the
   // server in the fragment so it never reaches a server log. Firefox cannot: the page has
   // no way to address the extension, so the address is offered for copying instead.
-  if (family === "firefox" || !config.setupURL) {
+  if (isFirefox || !config.setupURL) {
     document.getElementById("step-firefox").hidden = false;
   } else {
-    const setup = document.getElementById("setup-link");
-    setup.href = config.setupURL;
+    document.getElementById("setup-link").href = config.setupURL;
     document.getElementById("step-chrome").hidden = false;
   }
 }
@@ -138,6 +118,22 @@ document.getElementById("add")?.addEventListener("click", async () => {
   }
 });
 
+/**
+ * Comes back to this page once after installing elsewhere.
+ *
+ * Re-asking would not help: the extension registers its listener for this origin when the
+ * server is configured, and a registration only takes effect on the next page load. So the
+ * page reloads itself — once, so an abandoned tab cannot loop.
+ */
+function recheckOnReturn() {
+  const onVisible = () => {
+    if (document.visibilityState !== "visible") return;
+    document.removeEventListener("visibilitychange", onVisible);
+    window.location.reload();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+}
+
 async function start() {
   const answer = await handshake();
 
@@ -145,48 +141,24 @@ async function start() {
     // Absent, or present without access to this origin. Both need the same steps, so
     // there is nothing to gain by distinguishing them even if we could.
     prepareInstallStep();
-    setTitle(
-      document.querySelector("#install h2").textContent,
-      document.querySelector("#install p").textContent,
-    );
     show("install");
-
-    // Somebody who installs in another tab and comes back should not have to press
-    // anything. Keep asking quietly.
-    const poll = setInterval(async () => {
-      const later = await handshake();
-      if (!later) return;
-      clearInterval(poll);
-      afterHandshake(later);
-    }, 2000);
+    recheckOnReturn();
     return;
   }
 
-  afterHandshake(answer);
-}
-
-function afterHandshake(answer) {
-  if (answer.configured) {
-    show("ready");
-    setTitle(
-      document.querySelector("#ready h2").textContent,
-      document.querySelector("#ready p").textContent,
-    );
-    // Nothing to do at all, so do not make anybody click through a page saying so.
-    continueToApp();
+  if (!answer.configured) {
+    show("configure");
     return;
   }
 
-  if (answer.managed) {
-    show("managed");
+  if (!config.token) {
+    // Nowhere to go, so say who set this up rather than offering a pointless button.
+    show(answer.managed ? "managed" : "ready");
     return;
   }
 
-  show("configure");
-  setTitle(
-    document.querySelector("#configure h2").textContent,
-    document.querySelector("#configure p").textContent,
-  );
+  // Nothing to do at all, so do not make anybody click through a page saying so.
+  continueToApp();
 }
 
 start();

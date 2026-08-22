@@ -64,20 +64,29 @@ type Deps struct {
 	Enrol *enrol.Service
 
 	// PublicURL and OrganisationLabel appear in the public configuration document, so
-	// that somebody being asked to add a server can see whose it is.
+	// that somebody being asked to add a server can see whose it is. PublicURL arrives
+	// without a trailing slash.
 	PublicURL         string
 	OrganisationLabel string
 
-	// ExtensionIDs lets the enrollment page link into the extension's own setup page
-	// where the browser allows it. Firefox has no entry: its moz-extension:// UUID is
+	// ChromeExtensionID lets the enrollment page link into the extension's own setup
+	// page. There is no Firefox counterpart and cannot be: its moz-extension:// UUID is
 	// random per profile, so no page can construct one.
-	ExtensionIDs map[string]string
+	ChromeExtensionID string
+
+	// CookieSecure marks cookies as https-only. Decided once, where the public address
+	// is known, rather than re-derived by each thing that sets a cookie.
+	CookieSecure bool
 }
 
 // Server serves the administration interface.
 type Server struct {
 	deps    Deps
 	csrfKey []byte
+
+	// discovery is the public configuration document, rendered once. Nil when no identity
+	// provider is configured, which is the state the endpoint reports.
+	discovery []byte
 }
 
 // New builds the server and parses the templates.
@@ -86,7 +95,7 @@ func New(deps Deps) (*Server, error) {
 	if _, err := io.ReadFull(deps.Source.Rand, key); err != nil {
 		return nil, fmt.Errorf("admin: generating the form protection key: %w", err)
 	}
-	return &Server{deps: deps, csrfKey: key}, nil
+	return &Server{deps: deps, csrfKey: key, discovery: discoveryDocument(deps)}, nil
 }
 
 // ParseTemplates loads the templates with the translation function bound in.
@@ -106,7 +115,7 @@ func ParseTemplates(catalogue *i18n.Catalogue) (map[string]*template.Template, e
 	// tile is not necessarily an administrator and should not be shown that furniture.
 	standalonePages := []string{"login", "enrol"}
 
-	out := make(map[string]*template.Template, len(pages)+1)
+	out := make(map[string]*template.Template, len(pages)+len(standalonePages))
 	for _, name := range pages {
 		t, err := template.New(name).Funcs(funcs).ParseFS(web.Templates,
 			"templates/layout.html", "templates/"+name+".html")
@@ -322,12 +331,9 @@ func (s *Server) render(w http.ResponseWriter, name string, data page) {
 		return
 	}
 
-	root := "layout"
-	if name == "login" {
-		root = "login"
-	}
-
-	if err := set.ExecuteTemplate(w, root, data); err != nil {
+	// Standalone pages carry their own document and are rendered by the handler that owns
+	// them, never through here.
+	if err := set.ExecuteTemplate(w, "layout", data); err != nil {
 		s.deps.Logger.Error("rendering failed", "template", name, "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/httpx"
 	"github.com/jpawlowski/federated-autologin-helper/internal/i18n"
 	"github.com/jpawlowski/federated-autologin-helper/internal/logging"
+	"github.com/jpawlowski/federated-autologin-helper/internal/metrics"
 	"github.com/jpawlowski/federated-autologin-helper/internal/oidc"
 	"github.com/jpawlowski/federated-autologin-helper/internal/principal"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets"
@@ -31,6 +32,13 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/store"
 	"github.com/jpawlowski/federated-autologin-helper/internal/vault"
 )
+
+// Version is set from the build and reported in metrics and on the overview.
+var Version = "dev"
+
+// EnrolmentWindow is how long a break-glass registration link stays usable, surfaced
+// here so the command line can say so without importing the package.
+const EnrolmentWindow = 15 * time.Minute
 
 // App holds the assembled runtime.
 type App struct {
@@ -47,6 +55,8 @@ type App struct {
 	Provider   *oidc.Provider
 	Resolver   *httpx.ClientIPResolver
 
+	Metrics     *metrics.Exporter
+	Counters    *metrics.Counters
 	ExtSessions *extsession.Manager
 	DPoP        *dpop.Verifier
 	Vault       *vault.Resolver
@@ -256,6 +266,9 @@ func (a *App) openAPI() error {
 	// Generous for ordinary use, tight enough that scripted extraction is slow and
 	// noisy. Crossing the alert threshold repeatedly is itself recorded.
 	a.RateLimiter = httpx.NewRateLimiter(a.Source.Clock, 60, time.Second, 20)
+
+	a.Counters = &metrics.Counters{}
+	a.Metrics = metrics.NewExporter(a.DB.DB, a.Counters, a.Config.DatabasePath, Version, a.Config.SecretStore)
 	return nil
 }
 

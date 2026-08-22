@@ -419,3 +419,32 @@ func parseTS(s sql.NullString) time.Time {
 	}
 	return t
 }
+
+// BootstrapOwner creates a purely local owner, before any identity provider exists.
+//
+// Its roles come from `local` rather than from a token, which is the one case where a
+// role is not derived from a claim. It is confined to this path deliberately: everything
+// else in the system has no way to write a role at all.
+func (s *Store) BootstrapOwner(ctx context.Context, displayName, email string) (string, error) {
+	now := s.clock.Now().UTC()
+
+	pid, err := s.newID()
+	if err != nil {
+		return "", err
+	}
+	surrogate, err := s.newID()
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT INTO principals
+			(id, display_name, email, roles_source, cached_roles_json, last_groups_json,
+			 roles_verified_at, last_seen_at, surrogate_id, created_at)
+		VALUES (?, ?, ?, 'local', '["owner"]', '[]', ?, ?, ?, ?)`,
+		pid, displayName, email, ts(now), ts(now), "anon-"+surrogate, ts(now),
+	); err != nil {
+		return "", fmt.Errorf("principal: creating the bootstrap owner: %w", err)
+	}
+	return pid, nil
+}

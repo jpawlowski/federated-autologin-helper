@@ -25,9 +25,12 @@ func (a *App) Serve(ctx context.Context) error {
 	// database with an unusable backend is not a deployment that can serve anything.
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if err := a.Secrets.Health(r.Context()); err != nil {
+			a.Metrics.SetBackendHealthy(false)
+			a.Counters.BackendErrors.Add(1)
 			http.Error(w, "secret backend unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		a.Metrics.SetBackendHealthy(true)
 		if err := a.DB.PingContext(r.Context()); err != nil {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 			return
@@ -35,6 +38,10 @@ func (a *App) Serve(ctx context.Context) error {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ready\n"))
 	})
+
+	// The metrics carry no personal reference: labels name configuration, never a
+	// person, so scraping this cannot become a way to watch somebody.
+	mux.Handle("GET /metrics", a.Metrics.Handler())
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusSeeOther)

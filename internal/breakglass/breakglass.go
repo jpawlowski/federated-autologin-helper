@@ -394,3 +394,58 @@ func UnmarshalSession(encoded string) (webauthn.SessionData, error) {
 	}
 	return d, nil
 }
+
+// enrolmentWindow is how long a registration link stays usable.
+const enrolmentWindow = 15 * time.Minute
+
+// IssueEnrolmentToken creates a single-use link for registering a passkey.
+//
+// Short-lived and single-use because it is, for its lifetime, equivalent to owner access.
+// It is printed to the console rather than emailed: there is no mail configuration at
+// bootstrap, and a link like this has no business in an inbox.
+func (s *Service) IssueEnrolmentToken(ctx context.Context, principalID string) (string, error) {
+	if !s.opts.Enabled {
+		return "", ErrDisabled
+	}
+
+	token, err := s.newID()
+	if err != nil {
+		return "", err
+	}
+	now := s.clock.Now().UTC()
+
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT INTO learning_sessions (id, admin_sub, host, state, draft_flow_json, created_at, expires_at)
+		VALUES (?, ?, 'breakglass-enrolment', 'recording', NULL, ?, ?)`,
+		token, principalID, ts(now), ts(now.Add(enrolmentWindow)),
+	); err != nil {
+		return "", fmt.Errorf("breakglass: issuing the enrolment token: %w", err)
+	}
+	return token, nil
+}
+
+// RedeemEnrolmentToken exchanges a token for the principal it belongs to, consuming it.
+func (s *Service) RedeemEnrolmentToken(ctx context.Context, token string) (string, error) {
+	var principalID, expiresAt string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT admin_sub, expires_at FROM learning_sessions
+		WHERE id = ? AND host = 'breakglass-enrolment' AND state = 'recording'`, token,
+	).Scan(&principalID, &expiresAt)
+
+	if err != nil {
+		return "", errors.New("breakglass: that enrolment link is not valid")
+	}
+
+	expiry, err := time.Parse(time.RFC3339Nano, expiresAt)
+	if err != nil || s.clock.Now().UTC().After(expiry) {
+		_, _ = s.db.ExecContext(ctx, "UPDATE learning_sessions SET state = 'discarded' WHERE id = ?", token)
+		return "", errors.New("breakglass: that enrolment link has expired; issue a new one")
+	}
+
+	// Single use: consumed on redemption, whatever happens next.
+	if _, err := s.db.ExecContext(ctx,
+		"UPDATE learning_sessions SET state = 'submitted' WHERE id = ?", token); err != nil {
+		return "", fmt.Errorf("breakglass: consuming the enrolment token: %w", err)
+	}
+	return principalID, nil
+}

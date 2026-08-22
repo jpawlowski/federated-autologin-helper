@@ -1,0 +1,155 @@
+# Local development and integration testing.
+#
+# Not a production deployment: the secrets below are fixed so that a fresh checkout works
+# without setup, and every one of them would be a serious mistake to carry over. See
+# docs/en/operations/deployment.md for the real thing.
+#
+# Identity providers are behind profiles because starting four at once is slow and
+# pointless. Pick one:
+#
+#   docker compose --profile keycloak up
+#   docker compose --profile authentik up
+#   docker compose --profile zitadel up
+#
+# OpenBao stands in for HashiCorp Vault: it speaks the same API, so one driver covers both
+# and the free one is what runs in CI.
+
+name: falh
+
+services:
+  falh:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      FALH_ADDR: 0.0.0.0:8080
+      FALH_PUBLIC_URL: http://localhost:8080
+      FALH_LOG_FORMAT: text
+      FALH_LOG_LEVEL: debug
+
+      # Development only. In production this belongs in a secret file, kept somewhere
+      # other than next to the backup.
+      FALH_MASTER_KEY: ZGV2ZWxvcG1lbnQtb25seS1rZXktMzItYnl0ZXMtMDA=
+
+      FALH_OIDC_ISSUER: ${FALH_OIDC_ISSUER:-http://keycloak:8080/realms/falh}
+      FALH_OIDC_ADMIN_CLIENT_ID: falh-admin
+      FALH_OIDC_ADMIN_CLIENT_SECRET: falh-admin-secret
+      FALH_OIDC_EXT_CLIENT_ID: falh-extension
+      FALH_IDP_PRESET: ${FALH_IDP_PRESET:-keycloak}
+
+      FALH_ROLE_OWNER_GROUPS: falh-owners
+      FALH_ROLE_ADMIN_GROUPS: falh-admins
+      FALH_ROLE_AUDITOR_GROUPS: falh-auditors
+
+      # Left off here on purpose: passkeys bind to the host name, and enrolling them
+      # against localhost would make them useless anywhere else.
+      FALH_BREAKGLASS_ENABLED: "false"
+
+      FALH_TRUSTED_PROXIES: 172.16.0.0/12
+    ports:
+      - "8080:8080"
+    volumes:
+      - falh-data:/data
+    depends_on:
+      demo-classic:
+        condition: service_started
+
+  # A plain form: one page, user name and password together.
+  demo-classic:
+    image: nginx:alpine
+    volumes:
+      - ./demo/classic:/usr/share/nginx/html:ro
+    ports:
+      - "8091:80"
+
+  # Username first, password on the next screen, then a one-time code split across six
+  # single-character fields. The shape most legacy estates actually have.
+  demo-multistep:
+    image: nginx:alpine
+    volumes:
+      - ./demo/multistep:/usr/share/nginx/html:ro
+    ports:
+      - "8092:80"
+
+  # Checks event.isTrusted, unlocks the field only on real focus, includes a honeypot and
+  # refuses a form filled too quickly. The one that proves where the ladder stops.
+  demo-defensive:
+    image: nginx:alpine
+    volumes:
+      - ./demo/defensive:/usr/share/nginx/html:ro
+    ports:
+      - "8093:80"
+
+  openbao:
+    image: openbao/openbao:latest
+    command: server -dev -dev-root-token-id=falh-dev-token -dev-listen-address=0.0.0.0:8200
+    cap_add: [IPC_LOCK]
+    ports:
+      - "8200:8200"
+    profiles: [vault, all]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes:
+      - ./idp/keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "8180:8080"
+    profiles: [keycloak, all]
+
+  authentik-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_DB: authentik
+    profiles: [authentik, all]
+
+  authentik-redis:
+    image: redis:alpine
+    profiles: [authentik, all]
+
+  authentik:
+    image: ghcr.io/goauthentik/server:latest
+    command: server
+    environment:
+      AUTHENTIK_SECRET_KEY: development-only-secret-key
+      AUTHENTIK_POSTGRESQL__HOST: authentik-db
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: authentik
+      AUTHENTIK_REDIS__HOST: authentik-redis
+    ports:
+      - "9000:9000"
+    depends_on: [authentik-db, authentik-redis]
+    profiles: [authentik, all]
+
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:latest
+    command: start-from-init --masterkey MasterkeyNeedsToHave32Characters --tlsMode disabled
+    environment:
+      ZITADEL_EXTERNALSECURE: "false"
+      ZITADEL_EXTERNALPORT: "8280"
+      ZITADEL_DATABASE_POSTGRES_HOST: zitadel-db
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+    ports:
+      - "8280:8080"
+    depends_on: [zitadel-db]
+    profiles: [zitadel, all]
+
+  zitadel-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
+    profiles: [zitadel, all]
+
+volumes:
+  falh-data:

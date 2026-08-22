@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Defensive app — sign in</title>
+<style>body{font:15px system-ui;max-width:24rem;margin:4rem auto}label{display:block;margin:.8rem 0 .2rem}
+input{width:100%;padding:.5rem}button{margin-top:1rem;padding:.5rem 1rem}
+#trap{position:absolute;left:-9999px}.err{color:#a8231f}.note{color:#5c6672;font-size:.9em}</style>
+</head>
+<body>
+<h1>Defensive app</h1>
+<p class="note">
+  This one resists being filled: it checks whether events were genuine, keeps the password
+  field read-only until it is really focused, refuses a form completed implausibly fast,
+  and hides a field nobody should touch. It exists to show where the escalation ladder
+  stops, not to be defeated.
+</p>
+
+<form id="f" autocomplete="off">
+  <input id="trap" name="email_address" tabindex="-1" aria-hidden="true">
+
+  <label for="u">User name</label>
+  <input id="u" name="username" data-testid="login-user" required>
+
+  <label for="p">Password</label>
+  <input id="p" name="password" type="password" readonly required>
+
+  <button id="go" type="submit" disabled>Sign in</button>
+</form>
+<p id="msg" class="err"></p>
+
+<script>
+const shown = Date.now();
+const password = document.getElementById("p");
+const button = document.getElementById("go");
+const msg = document.getElementById("msg");
+
+let sawTrustedKey = false;
+
+// Read-only until a real focus. A synthetic focus event does not carry isTrusted.
+for (const type of ["focus", "pointerdown", "mousedown"]) {
+  password.addEventListener(type, (e) => {
+    if (e.isTrusted) password.removeAttribute("readonly");
+  });
+}
+
+// The button only enables after something that looks like typing.
+document.getElementById("f").addEventListener("keydown", (e) => {
+  if (e.isTrusted) sawTrustedKey = true;
+  button.disabled = false;
+});
+document.getElementById("f").addEventListener("input", () => {
+  button.disabled = false;
+});
+
+document.getElementById("f").addEventListener("submit", (e) => {
+  e.preventDefault();
+
+  if (document.getElementById("trap").value !== "") {
+    msg.textContent = "Refused: a field that should have stayed empty was filled.";
+    return;
+  }
+  if (Date.now() - shown < 1500) {
+    msg.textContent = "Refused: that was completed too quickly.";
+    return;
+  }
+  if (!sawTrustedKey) {
+    // The level 3 gate. Everything below it fails here, by design.
+    msg.textContent = "Refused: no genuine keyboard input was seen.";
+    return;
+  }
+  if (document.getElementById("u").value === "service-account" && password.value === "hunter2") {
+    document.body.innerHTML = "<h1>Signed in</h1><p>You are signed in to the defensive app.</p>";
+  } else {
+    msg.textContent = "Those details were not accepted.";
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+{
+  "_comment": [
+    "Chrome and Edge policy for FALH.",
+    "",
+    "Place under the platform's policy location and replace EXTENSION_ID with the",
+    "identifier of the build you deploy. Note there are two: the store build and the",
+    "self-hosted build have different identifiers, and whichever you use must also be",
+    "registered as a redirect URI at your identity provider.",
+    "",
+    "Linux:   /etc/opt/chrome/policies/managed/falh.json",
+    "macOS:   use a configuration profile with the same keys",
+    "Windows: the equivalent registry keys under Software\\Policies\\Google\\Chrome"
+  ],
+
+  "ExtensionInstallForcelist": [
+    "EXTENSION_ID;https://falh.example.com/extension/updates.xml"
+  ],
+
+  "ExtensionSettings": {
+    "EXTENSION_ID": {
+      "installation_mode": "force_installed",
+      "update_url": "https://falh.example.com/extension/updates.xml",
+
+      "_comment": [
+        "Granting the host permissions by policy means nobody is prompted. Without this",
+        "the browser asks each person the first time, which is correct behaviour but",
+        "unhelpful in a managed fleet.",
+        "",
+        "List only the hosts your FALH server actually covers. This is the boundary the",
+        "browser enforces, and it is the one thing that stops a server's policy growing",
+        "into sites you did not intend."
+      ],
+      "policy_permitted_host_permissions": [
+        "https://falh.example.com/*",
+        "https://*.intern/*"
+      ]
+    }
+  },
+
+  "3rdparty": {
+    "extensions": {
+      "EXTENSION_ID": {
+        "servers": [
+          {
+            "url": "https://falh.example.com",
+            "label": "Example Ltd",
+            "issuer": "https://idp.example.com/realms/example",
+            "clientId": "falh-extension",
+            "audience": "falh-api"
+          }
+        ],
+
+        "_comment_defaultMode": [
+          "confirm shows a button; immediate signs in without one. A server may narrow",
+          "this further per site but never widen it, and immediate never applies without",
+          "an approved sign-in profile."
+        ],
+        "defaultMode": "confirm",
+
+        "_comment_killSwitch": "Set true to stop all automatic sign-in during an incident.",
+        "killSwitch": false
+      }
+    }
+  }
+}

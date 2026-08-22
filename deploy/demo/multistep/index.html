@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Multi-step app — sign in</title>
+<style>body{font:15px system-ui;max-width:22rem;margin:4rem auto}label{display:block;margin:.8rem 0 .2rem}
+input{width:100%;padding:.5rem}button{margin-top:1rem;padding:.5rem 1rem}
+.code{display:flex;gap:.4rem}.code input{width:2.4rem;text-align:center}.err{color:#a8231f}</style>
+</head>
+<body>
+<h1>Multi-step app</h1>
+<div id="app"></div>
+<p id="msg" class="err"></p>
+<script>
+// User name first, password on the next screen, then a one-time code across six
+// single-character fields. No page load between the steps, which is the case a content
+// script holding its own state would not survive.
+let user = "";
+const app = document.getElementById("app");
+const msg = document.getElementById("msg");
+
+function stepUser() {
+  app.innerHTML = `
+    <p>Step 1 of 3</p>
+    <form id="f">
+      <label for="u">User name</label>
+      <input id="u" name="username" autocomplete="username" required>
+      <button type="submit">Continue</button>
+    </form>`;
+  document.getElementById("f").addEventListener("submit", (e) => {
+    e.preventDefault();
+    user = document.getElementById("u").value;
+    msg.textContent = "";
+    setTimeout(stepPassword, 250);
+  });
+}
+
+function stepPassword() {
+  app.innerHTML = `
+    <p>Step 2 of 3 — ${user}</p>
+    <form id="f">
+      <label for="p">Password</label>
+      <input id="p" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">Continue</button>
+    </form>`;
+  document.getElementById("f").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (user !== "service-account" || document.getElementById("p").value !== "hunter2") {
+      msg.textContent = "Those details were not accepted.";
+      return stepUser();
+    }
+    msg.textContent = "";
+    setTimeout(stepCode, 250);
+  });
+}
+
+function stepCode() {
+  app.innerHTML = `
+    <p>Step 3 of 3 — one-time code</p>
+    <form id="f">
+      <div class="code">
+        ${[...Array(6)].map((_, i) =>
+          `<input id="d${i}" maxlength="1" inputmode="numeric" autocomplete="${i === 0 ? "one-time-code" : "off"}" required>`
+        ).join("")}
+      </div>
+      <button type="submit">Verify</button>
+    </form>`;
+  for (let i = 0; i < 5; i++) {
+    document.getElementById(`d${i}`).addEventListener("input", (e) => {
+      if (e.target.value) document.getElementById(`d${i + 1}`).focus();
+    });
+  }
+  document.getElementById("f").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const code = [...Array(6)].map((_, i) => document.getElementById(`d${i}`).value).join("");
+    if (/^\d{6}$/.test(code)) {
+      document.body.innerHTML = "<h1>Signed in</h1><p>You are signed in to the multi-step app.</p>";
+    } else {
+      msg.textContent = "That code was not accepted.";
+    }
+  });
+}
+
+stepUser();
+</script>
+</body>
+</html>

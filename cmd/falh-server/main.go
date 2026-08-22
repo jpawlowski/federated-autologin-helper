@@ -19,6 +19,8 @@ import (
 // version is set at build time via -ldflags.
 var version = "dev"
 
+func init() { app.Version = version }
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -65,6 +67,9 @@ func run(ctx context.Context, args []string, out *os.File) error {
 		}
 		return withApp(ctx, func(a *app.App) error { return a.Maintain(ctx, dryRun, out) })
 
+	case "breakglass":
+		return breakGlassCommand(ctx, args, out)
+
 	case "user":
 		return userCommand(ctx, args, out)
 
@@ -90,6 +95,8 @@ Commands:
   serve                    Run the server (default)
   migrate                  Apply pending database migrations and exit
   backup --to <path>       Write a consistent copy of the database
+  breakglass enrol --name "..." [--email ...]
+                           Create the first owner and print a passkey registration link
   maintain [--dry-run]     Run retention, sweeps and the incremental vacuum now
   user export --sub <id>   Write everything held about one person as JSON
   user erase --sub <id>    Remove personal records; pseudonymise the audit trail

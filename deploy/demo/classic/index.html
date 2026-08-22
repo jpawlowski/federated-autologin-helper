@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Classic app — sign in</title>
+<style>body{font:15px system-ui;max-width:22rem;margin:4rem auto}label{display:block;margin:.8rem 0 .2rem}
+input{width:100%;padding:.5rem}button{margin-top:1rem;padding:.5rem 1rem}.err{color:#a8231f}</style>
+</head>
+<body>
+<h1>Classic app</h1>
+<p>One page, both fields, a plain submit. The shape most old applications have.</p>
+<form id="f">
+  <label for="u">User name</label>
+  <input id="u" name="username" autocomplete="username" required>
+  <label for="p">Password</label>
+  <input id="p" name="password" type="password" autocomplete="current-password" required>
+  <button type="submit">Sign in</button>
+</form>
+<p id="msg" class="err"></p>
+<script>
+document.getElementById("f").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const u = document.getElementById("u").value;
+  const p = document.getElementById("p").value;
+  if (u === "service-account" && p === "hunter2") {
+    document.body.innerHTML = "<h1>Signed in</h1><p>You are signed in to the classic app.</p>";
+  } else {
+    document.getElementById("msg").textContent = "Those details were not accepted.";
+  }
+});
+</script>
+</body>
+</html>

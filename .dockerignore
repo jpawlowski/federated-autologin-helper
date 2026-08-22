@@ -1,0 +1,10 @@
+.git
+.github
+extension/node_modules
+extension/dist
+bin
+dist
+docs
+*.md
+!go.mod
+!go.sum

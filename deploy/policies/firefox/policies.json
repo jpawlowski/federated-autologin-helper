@@ -1,0 +1,36 @@
+{
+  "policies": {
+    "_comment": [
+      "Firefox policy for FALH. Place at distribution/policies.json beside the Firefox",
+      "binary, or use the platform's managed policy location.",
+      "",
+      "Firefox treats host permissions in MV3 as opt-in, so without the grant below each",
+      "person is asked the first time they visit a covered site."
+    ],
+
+    "ExtensionSettings": {
+      "falh@example.org": {
+        "installation_mode": "force_installed",
+        "install_url": "https://falh.example.com/extension/falh.xpi"
+      }
+    },
+
+    "3rdparty": {
+      "Extensions": {
+        "falh@example.org": {
+          "servers": [
+            {
+              "url": "https://falh.example.com",
+              "label": "Example Ltd",
+              "issuer": "https://idp.example.com/realms/example",
+              "clientId": "falh-extension",
+              "audience": "falh-api"
+            }
+          ],
+          "defaultMode": "confirm",
+          "killSwitch": false
+        }
+      }
+    }
+  }
+}

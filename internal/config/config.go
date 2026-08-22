@@ -45,6 +45,16 @@ type Config struct {
 	TransitMount   string
 	TransitKeyName string
 
+	// Password managers. Discovery finds entries carrying the FALH tag and proposes a
+	// mapping; nothing takes effect until an administrator approves it.
+	BitwardenAddress      string
+	BitwardenOrganisation string
+	BitwardenCollection   string
+	OnePasswordAddress    string
+	OnePasswordToken      string
+	OnePasswordVault      string
+	DiscoveryInterval     time.Duration
+
 	// Caching of externally held material. Zero disables it, which is the safest
 	// setting and the slowest one.
 	SecretCacheTTL time.Duration
@@ -132,6 +142,14 @@ func Load(getenv func(string) string) (*Config, error) {
 		VaultNamespace: e.str("VAULT_NAMESPACE", ""),
 		TransitMount:   e.str("TRANSIT_MOUNT", "transit"),
 		TransitKeyName: e.str("TRANSIT_KEY", "falh"),
+
+		BitwardenAddress:      e.str("BITWARDEN_ADDR", ""),
+		BitwardenOrganisation: e.str("BITWARDEN_ORGANISATION", ""),
+		BitwardenCollection:   e.str("BITWARDEN_COLLECTION", ""),
+		OnePasswordAddress:    e.str("ONEPASSWORD_ADDR", ""),
+		OnePasswordToken:      e.str("ONEPASSWORD_TOKEN", ""),
+		OnePasswordVault:      e.str("ONEPASSWORD_VAULT", ""),
+		DiscoveryInterval:     e.dur("DISCOVERY_INTERVAL", 15*time.Minute),
 
 		SecretCacheTTL: e.dur("SECRET_CACHE_TTL", 5*time.Minute),
 

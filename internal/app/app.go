@@ -26,8 +26,11 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/oidc"
 	"github.com/jpawlowski/federated-autologin-helper/internal/principal"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets"
+	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/bitwardenstore"
+	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/discovery"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/keyprovider/local"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/keyprovider/transit"
+	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/onepasswordstore"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/sqlitestore"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/vaultstore"
 	"github.com/jpawlowski/federated-autologin-helper/internal/session"
@@ -68,6 +71,11 @@ type App struct {
 	// in use; rotation and garbage collection are specific to it.
 	Secrets     secrets.SecretStore
 	SQLiteStore *sqlitestore.Store
+
+	// Discoverable is set only for the password manager backends, which are the ones
+	// that can enumerate what they hold.
+	Discoverable secrets.DiscoverableStore
+	Discovery    *discovery.Service
 }
 
 // Open assembles everything from configuration and runs migrations.
@@ -116,6 +124,10 @@ func Open(ctx context.Context, cfg *config.Config) (*App, error) {
 			_ = db.Close()
 			return nil, err
 		}
+	}
+
+	if app.Discoverable != nil {
+		app.Discovery = discovery.NewService(app.DB.DB, src.Clock, cfg.SecretStore)
 	}
 
 	if err := app.openAPI(); err != nil {
@@ -297,6 +309,30 @@ func (a *App) openSecretStore(ctx context.Context) error {
 			return err
 		}
 		a.Secrets = store
+		return nil
+
+	case "bitwarden":
+		store, err := bitwardenstore.New(bitwardenstore.Config{
+			Address:      a.Config.BitwardenAddress,
+			Organisation: a.Config.BitwardenOrganisation,
+			Collection:   a.Config.BitwardenCollection,
+		})
+		if err != nil {
+			return err
+		}
+		a.Secrets, a.Discoverable = store, store
+		return nil
+
+	case "onepassword":
+		store, err := onepasswordstore.New(onepasswordstore.Config{
+			Address: a.Config.OnePasswordAddress,
+			Token:   a.Config.OnePasswordToken,
+			VaultID: a.Config.OnePasswordVault,
+		})
+		if err != nil {
+			return err
+		}
+		a.Secrets, a.Discoverable = store, store
 		return nil
 
 	default:

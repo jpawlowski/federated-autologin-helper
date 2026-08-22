@@ -58,6 +58,61 @@ key renders the whole database unreadable at once.
 Startup fails without an address and token when a Vault-backed option is selected, rather
 than succeeding and then failing on the first sign-in.
 
+## Password managers
+
+Secrets can live in a shared password manager vault, so that administrators rotate them in
+the tool they already use and FALH picks the change up without being touched.
+
+Entries carrying the FALH tag are discovered and listed as **found, not approved**. They do
+nothing until an administrator confirms the mapping. After that, **value changes flow
+through freely** — a rotated password takes effect immediately — while **a change to the
+host or group requires re-approval**, because otherwise anyone able to edit the shared
+vault could grant themselves access to any group by editing a text field. See
+[ADR 0013](../development/adr/0013-discovery-with-approval-for-password-managers.md).
+
+### Bitwarden and Vaultwarden
+
+Reached through the `bw serve` sidecar. Vaultwarden is the only option that is both free
+and the vault administrators actually use, which is why this exists despite the sidecar
+being awkward.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_BITWARDEN_ADDR` | *(none)* | Where `bw serve` listens. |
+| `FALH_BITWARDEN_ORGANISATION` | *(none)* | Limits the search to one organisation. |
+| `FALH_BITWARDEN_COLLECTION` | *(none)* | Limits it further, keeping FALH's entries separate from everything else in the vault. |
+
+> **The `bw serve` port is an open vault door.** It authenticates nothing, so whoever
+> reaches it has everything. Bind it to loopback or a container network and never publish
+> it. FALH refuses an address that looks publicly reachable rather than starting.
+
+Note also: the *Bitwarden Secrets Manager* is a different, paid product with a key-value
+data model, no one-time-code fields, and no relationship to the vault people use.
+Confusing the two loses the entire benefit of the integration.
+
+### 1Password
+
+Reached through Connect or a service account. Technically the cleanest of the three — a
+documented REST API, no sidecar, read and write both — but it needs a Business
+subscription, which is why it is not the recommended default for a project whose premise is
+that it costs nothing to run.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_ONEPASSWORD_ADDR` | *(none)* | Connect server address. |
+| `FALH_ONEPASSWORD_TOKEN` | *(none)* | Connect or service account token. From the environment, never the database. |
+| `FALH_ONEPASSWORD_VAULT` | *(none)* | The vault to use. **Give FALH one of its own**, shared with the administrators — a compromised token should not reach everything the organisation keeps. |
+
+### Discovery
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_DISCOVERY_INTERVAL` | `15m` | How often the vault is polled. Only the mapping is read; no secret is fetched during discovery. |
+
+Tag an entry `falh` and give it custom fields `falh-host`, `falh-group` and optionally
+`falh-profile`. Where a plan offers no custom fields, tags of the form
+`falh:host=app.intern` work instead.
+
 ## Local key provider
 
 Exactly one source must be set when `FALH_SECRET_STORE=sqlite` and

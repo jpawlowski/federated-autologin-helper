@@ -119,6 +119,7 @@ func (a *App) Serve(ctx context.Context) error {
 	// Retention and the vacuum run nightly, jittered so a fleet does not all start at
 	// the same instant.
 	a.StartMaintenance(ctx)
+	a.StartDiscovery(ctx)
 
 	errs := make(chan error, 1)
 	go func() {

@@ -10,6 +10,7 @@ import { policyFor } from "./policy-sync.js";
 import { granted } from "./permissions.js";
 import { accessTokenFor, endSession } from "./auth.js";
 import { proofFor } from "./dpop.js";
+import { plan, shouldWaitForNextCode } from "./flow-runner.js";
 
 /** Per-tab flow state. Lives here, not in the page, so it survives navigation. */
 const tabs = new Map();
@@ -98,6 +99,12 @@ export async function handleMessage(message, sender) {
 
     case "request-credentials":
       return requestCredentials(sender?.tab?.id, message);
+
+    case "plan":
+      return buildPlan(sender?.tab?.id, message);
+
+    case "preference":
+      return storePreference(sender?.tab?.id, message.mode);
 
     case "report":
       return report(sender?.tab?.id, message);
@@ -197,6 +204,63 @@ async function requestCredentials(tabId, message) {
   state.credentialId = credential.credential_id;
 
   return { ok: true, credential };
+}
+
+/**
+ * Builds the instruction list for this page.
+ *
+ * The credential lives in this function and in the instructions it returns. Nothing
+ * retains it: the tab state holds identifiers, never values.
+ */
+async function buildPlan(tabId, message) {
+  const state = tabs.get(tabId);
+  if (!state?.chosen) return { ok: false, error: "no server selected for this page" };
+
+  const entry = state.chosen.entry;
+  const credential = message.credential ?? {};
+
+  // A code with two seconds left produces a failure indistinguishable from a wrong
+  // password, which would pause a perfectly good credential.
+  if (shouldWaitForNextCode(credential.otp_valid_for_seconds)) {
+    await new Promise((resolve) => setTimeout(resolve, (credential.otp_valid_for_seconds + 1) * 1000));
+    const refreshed = await requestCredentials(tabId, message);
+    if (refreshed.ok) return buildPlan(tabId, { ...message, credential: refreshed.credential });
+  }
+
+  return plan({
+    profile: entry.approved ? entry.flow : null,
+    detected: message.detected,
+    credential: {
+      username: credential.username,
+      password: credential.password,
+      otp: credential.otp,
+    },
+    approved: Boolean(entry.approved),
+  });
+}
+
+/** Records how the banner should behave here in future. */
+async function storePreference(tabId, mode) {
+  const state = tabs.get(tabId);
+  if (!state?.chosen) return { ok: true };
+
+  const { server } = state.chosen;
+  const token = await accessTokenFor(server);
+  if (!token) return { ok: true };
+
+  const url = server.url.replace(/\/$/, "") + "/api/v1/preferences";
+  await fetch(url, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `DPoP ${token}`,
+      DPoP: await proofFor(server.id, "PUT", url, token),
+    },
+    body: JSON.stringify({ scope: "host", host: state.host, mode }),
+    cache: "no-store",
+  }).catch(() => {});
+
+  return { ok: true };
 }
 
 /** Passes an outcome back to the server that released the credential. */

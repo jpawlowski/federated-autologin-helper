@@ -36,15 +36,27 @@ test("an administrator can give a credential a launch address", async ({ page })
   await signIn(page, TESTER);
 
   await page.goto(`${SERVER}/admin/credentials`);
-  await page.fill("#label", "Demo, classic");
-  await page.fill("#host_pattern", APP_HOST);
-  await page.fill("#launch_url", APP);
-  await page.fill("#allowed_group", "it-admins");
-  await page.fill("#username", "demo");
-  await page.fill("#password", "demo-password");
-  await page.click("button[type=submit], input[type=submit]");
 
-  await expect(page).toHaveURL(/\/admin\/credentials/);
+  // Scoped to the creation form. The header's sign-out control is also a submit button and
+  // comes first in the document, so an unscoped selector logs the run out instead.
+  const form = page.locator('form[action="/admin/credentials"]');
+  await form.locator("#label").fill("Demo, classic");
+  await form.locator("#host_pattern").fill(APP_HOST);
+  await form.locator("#launch_url").fill(APP);
+  await form.locator("#allowed_group").fill("it-admins");
+  await form.locator("#username").fill("demo");
+  await form.locator("#password").fill("demo-password");
+  // Waiting on the response rather than on the page settling: the form posts back to the
+  // address it is already on, so there is no URL change to wait for, and it also puts the
+  // server's own verdict in the test instead of inferring it from what rendered.
+  const [posted] = await Promise.all([
+    page.waitForResponse((r) =>
+      r.request().method() === "POST" && r.url().endsWith("/admin/credentials")),
+    form.locator("button[type=submit]").click(),
+  ]);
+  expect(posted.status()).toBe(303);
+  await page.waitForLoadState("load");
+
   const link = page.locator('a[href^="/admin/credentials/"]').first();
   credentialId = (await link.getAttribute("href")).split("/").pop();
   expect(credentialId).toBeTruthy();
@@ -71,8 +83,11 @@ test("confirming on the extension's own page sets the server up and leads to the
   await page.goto(`${SERVER}/enrol?app=${credentialId}`);
   await expect(page.locator("#install")).toBeVisible();
 
-  const setup = await page.locator("#setup-link").getAttribute("href");
-  await page.goto(setup);
+  // Asserted before it is followed. A relative value here would be resolved against the
+  // server and land on a 404, which says nothing about what went wrong; this names it.
+  const link = page.locator("#setup-link");
+  await expect(link).toHaveAttribute("href", /^chrome-extension:\/\/[a-p]{32}\/enrol\.html#/);
+  await page.goto(await link.getAttribute("href"));
 
   // The confirmation names whose server this is, on a page a website cannot draw.
   await expect(page.locator("#organisation")).toHaveText("FALH development");

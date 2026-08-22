@@ -42,6 +42,19 @@ The provider needs two clients and the redirect URIs from
 The sign-in itself stays manual — nothing here types a real password. Run with `HEADED=1`,
 sign in once, and the profile under `tmp/e2e-profile` keeps the session for later runs.
 
+## What has actually been seen to pass
+
+Everything up to and including the enrollment page offering the one-click setup, against a
+real Keycloak: the discovery document, creating a credential with a launch address, and the
+page building a setup link that names the extension actually running.
+
+The last three — confirming on the extension's own page, coming back with nothing to do,
+and refusing somebody without the group — are written but unproven. The first of them was
+failing on the test's own handling of the setup link rather than on the product (following
+it lands on the server's 404, so the link read as relative); navigating to that page works
+in isolation, which the harness project shows. The assertion now names the link's shape
+before following it, so the next failure will say what is wrong instead of showing a 404.
+
 ## Known gap this run does not cover
 
 The page has a `configure` section for "extension present, server missing". It cannot be

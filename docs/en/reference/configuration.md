@@ -34,6 +34,30 @@ The two are independent on purpose. Keeping ciphertext in SQLite while the key l
 KMS is a supported and often preferable combination — see
 [ADR 0002](../development/adr/0002-separate-secret-store-and-key-provider.md).
 
+## Vault and OpenBao
+
+One driver serves both: OpenBao is an API-compatible fork, so only the address differs.
+These apply when `FALH_SECRET_STORE` is `vault` or `openbao`, or `FALH_KEY_PROVIDER` is
+`vault-transit` or `openbao-transit`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FALH_VAULT_ADDR` | *(none)* | Base URL, for example `https://vault.example.com:8200`. |
+| `FALH_VAULT_TOKEN` | *(none)* | Authenticates. Supply it through AppRole, Kubernetes auth or a JWT exchange — never from the FALH database, which would be circular. |
+| `FALH_VAULT_MOUNT` | `secret` | KV v2 mount point. |
+| `FALH_VAULT_PREFIX` | `falh` | Namespaces FALH's entries within the mount. |
+| `FALH_VAULT_NAMESPACE` | *(none)* | Vault Enterprise tenant header. Ignored by OpenBao. |
+| `FALH_TRANSIT_MOUNT` | `transit` | Transit engine mount, for the key provider. |
+| `FALH_TRANSIT_KEY` | `falh` | Encryption key within it. |
+
+The combination worth having is `FALH_SECRET_STORE=sqlite` with
+`FALH_KEY_PROVIDER=vault-transit`: the ciphertext stays in your own database while the key
+never leaves the KMS. No round trip per read once a data key is cached, and revoking the
+key renders the whole database unreadable at once.
+
+Startup fails without an address and token when a Vault-backed option is selected, rather
+than succeeding and then failing on the first sign-in.
+
 ## Local key provider
 
 Exactly one source must be set when `FALH_SECRET_STORE=sqlite` and

@@ -36,6 +36,15 @@ type Config struct {
 	MasterPassphrase     string
 	MasterPassphraseSalt string
 
+	// Vault and OpenBao. One driver serves both; only the address differs.
+	VaultAddress   string
+	VaultToken     string
+	VaultMount     string
+	VaultPrefix    string
+	VaultNamespace string
+	TransitMount   string
+	TransitKeyName string
+
 	// Caching of externally held material. Zero disables it, which is the safest
 	// setting and the slowest one.
 	SecretCacheTTL time.Duration
@@ -115,6 +124,14 @@ func Load(getenv func(string) string) (*Config, error) {
 		MasterKeyFile:        e.str("MASTER_KEY_FILE", ""),
 		MasterPassphrase:     e.str("MASTER_PASSPHRASE", ""),
 		MasterPassphraseSalt: e.str("MASTER_PASSPHRASE_SALT", ""),
+
+		VaultAddress:   e.str("VAULT_ADDR", ""),
+		VaultToken:     e.str("VAULT_TOKEN", ""),
+		VaultMount:     e.str("VAULT_MOUNT", "secret"),
+		VaultPrefix:    e.str("VAULT_PREFIX", "falh"),
+		VaultNamespace: e.str("VAULT_NAMESPACE", ""),
+		TransitMount:   e.str("TRANSIT_MOUNT", "transit"),
+		TransitKeyName: e.str("TRANSIT_KEY", "falh"),
 
 		SecretCacheTTL: e.dur("SECRET_CACHE_TTL", 5*time.Minute),
 
@@ -239,6 +256,20 @@ func (c *Config) validate() []string {
 	if c.BreakGlassEnabled && c.PublicURL == "" {
 		problems = append(problems, fmt.Sprintf(
 			"%sBREAKGLASS_ENABLED requires %sPUBLIC_URL: passkeys are bound to that host name", Prefix, Prefix))
+	}
+
+	// A backend that needs an address and token is refused at startup without them,
+	// rather than failing on the first sign-in.
+	needsVault := c.SecretStore == "vault" || c.SecretStore == "openbao" ||
+		c.KeyProvider == "vault-transit" || c.KeyProvider == "openbao-transit"
+	if needsVault {
+		if c.VaultAddress == "" {
+			problems = append(problems, fmt.Sprintf("%sVAULT_ADDR is required for this backend", Prefix))
+		}
+		if c.VaultToken == "" {
+			problems = append(problems, fmt.Sprintf(
+				"%sVAULT_TOKEN is required for this backend; supply it through AppRole, Kubernetes auth or a JWT exchange", Prefix))
+		}
 	}
 
 	if c.SecretCacheTTL < 0 {

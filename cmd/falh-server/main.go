@@ -14,6 +14,7 @@ import (
 
 	"github.com/jpawlowski/federated-autologin-helper/internal/app"
 	"github.com/jpawlowski/federated-autologin-helper/internal/config"
+	"github.com/jpawlowski/federated-autologin-helper/internal/secrets"
 )
 
 // version is set at build time via -ldflags.
@@ -103,6 +104,8 @@ Commands:
   user purge --sub <id> --reason "..."
                            Also remove the audit rows. Owner-only and recorded.
   secrets verify           Resolve every stored reference and report failures
+  secrets migrate --to <backend> [--dry-run]
+                           Move every stored secret to another backend
   secrets gc [--dry-run]   Remove secret blobs no credential refers to
   key rotate               Rewrap every data key under the current key
   version                  Print the version
@@ -160,6 +163,40 @@ func secretsCommand(ctx context.Context, args []string, out *os.File) error {
 			fmt.Fprintf(out, "checked %d reference(s), %d unreadable\n", checked, failed)
 			if failed > 0 {
 				return fmt.Errorf("%d reference(s) could not be resolved", failed)
+			}
+			return nil
+		})
+
+	case "migrate":
+		target := flagValue(args, "--to")
+		if target == "" {
+			return errors.New("secrets migrate requires --to <backend>")
+		}
+		dryRun := hasFlag(args, "--dry-run")
+
+		return withApp(ctx, func(a *app.App) error {
+			destination, err := a.SecretStoreFor(target)
+			if err != nil {
+				return err
+			}
+			if err := destination.Health(ctx); err != nil {
+				return fmt.Errorf("the destination backend is not usable: %w", err)
+			}
+
+			result, err := secrets.Migrate(ctx, a.DB.DB, a.Secrets, destination, target, dryRun, out)
+			if result != nil {
+				verb := "moved"
+				if dryRun {
+					verb = "would move"
+				}
+				fmt.Fprintf(out, "examined %d reference(s): %s %d, already there %d, failed %d\n",
+					result.Examined, verb, result.Moved, result.Skipped, result.Failed)
+			}
+			if err != nil {
+				return err
+			}
+			if !dryRun && result.Moved > 0 {
+				fmt.Fprintf(out, "\nSet FALH_SECRET_STORE=%s and restart, then run `secrets verify`.\n", target)
 			}
 			return nil
 		})

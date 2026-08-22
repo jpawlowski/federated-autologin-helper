@@ -34,6 +34,47 @@ jobs:
           name: coverage
           path: coverage.out
 
+  integration:
+    name: Integration against a real vault
+    runs-on: ubuntu-latest
+    services:
+      openbao:
+        # OpenBao is API-compatible with HashiCorp Vault, so one driver covers both and
+        # the free one is what exercises the Vault path in CI.
+        image: openbao/openbao:latest
+        env:
+          BAO_DEV_ROOT_TOKEN_ID: ci-root-token
+          BAO_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+        ports:
+          - 8200:8200
+        options: >-
+          --cap-add IPC_LOCK
+          --health-cmd "bao status || true"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Wait for the vault
+        run: |
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8200/v1/sys/health && break
+            sleep 2
+          done
+      - name: Enable the transit engine
+        run: |
+          curl -sf -X POST -H "X-Vault-Token: ci-root-token" \
+            -d '{"type":"transit"}' http://127.0.0.1:8200/v1/sys/mounts/transit
+          curl -sf -X POST -H "X-Vault-Token: ci-root-token" \
+            -d '{}' http://127.0.0.1:8200/v1/transit/keys/falh
+      - name: Migrate between backends and back
+        env:
+          FALH_TEST_VAULT_ADDR: http://127.0.0.1:8200
+          FALH_TEST_VAULT_TOKEN: ci-root-token
+        run: go test -race -v ./internal/secrets/...
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

@@ -27,7 +27,9 @@ import (
 	"github.com/jpawlowski/federated-autologin-helper/internal/principal"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/keyprovider/local"
+	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/keyprovider/transit"
 	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/sqlitestore"
+	"github.com/jpawlowski/federated-autologin-helper/internal/secrets/vaultstore"
 	"github.com/jpawlowski/federated-autologin-helper/internal/session"
 	"github.com/jpawlowski/federated-autologin-helper/internal/store"
 	"github.com/jpawlowski/federated-autologin-helper/internal/vault"
@@ -283,9 +285,23 @@ func (a *App) openSecretStore(ctx context.Context) error {
 		a.SQLiteStore, a.Secrets = s, s
 		return nil
 
+	case "vault", "openbao":
+		store, err := vaultstore.New(vaultstore.Config{
+			Address:   a.Config.VaultAddress,
+			Mount:     a.Config.VaultMount,
+			Prefix:    a.Config.VaultPrefix,
+			Token:     a.Config.VaultToken,
+			Namespace: a.Config.VaultNamespace,
+		})
+		if err != nil {
+			return err
+		}
+		a.Secrets = store
+		return nil
+
 	default:
-		// The drivers arrive in later phases. Failing clearly beats starting with a
-		// backend that silently stores nothing.
+		// Azure Key Vault and AWS Secrets Manager are the remaining drivers. Failing
+		// clearly beats starting with a backend that silently stores nothing.
 		return fmt.Errorf("secret backend %q is not implemented yet", a.Config.SecretStore)
 	}
 }
@@ -299,8 +315,42 @@ func (a *App) openKeyProvider() (crypto.KeyProvider, error) {
 			Passphrase:      a.Config.MasterPassphrase,
 			PassphraseSalt:  a.Config.MasterPassphraseSalt,
 		})
+	case "vault-transit", "openbao-transit":
+		return transit.New(transit.Config{
+			Address:   a.Config.VaultAddress,
+			Mount:     a.Config.TransitMount,
+			KeyName:   a.Config.TransitKeyName,
+			Token:     a.Config.VaultToken,
+			Namespace: a.Config.VaultNamespace,
+		})
+
 	default:
 		return nil, fmt.Errorf("key provider %q is not implemented yet", a.Config.KeyProvider)
+	}
+}
+
+// SecretStoreFor builds a store for a named backend, used by the migration command to
+// open the destination alongside the one in use.
+func (a *App) SecretStoreFor(name string) (secrets.SecretStore, error) {
+	switch name {
+	case "sqlite":
+		provider, err := a.openKeyProvider()
+		if err != nil {
+			return nil, err
+		}
+		return sqlitestore.New(a.DB.DB, crypto.NewEnvelope(provider, a.Source.Rand), a.Source), nil
+
+	case "vault", "openbao":
+		return vaultstore.New(vaultstore.Config{
+			Address:   a.Config.VaultAddress,
+			Mount:     a.Config.VaultMount,
+			Prefix:    a.Config.VaultPrefix,
+			Token:     a.Config.VaultToken,
+			Namespace: a.Config.VaultNamespace,
+		})
+
+	default:
+		return nil, fmt.Errorf("secret backend %q is not implemented yet", name)
 	}
 }
 

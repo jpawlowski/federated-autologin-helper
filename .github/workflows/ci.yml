@@ -86,6 +86,12 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: latest
+      - name: Lint the workflow files
+        # A workflow that does not parse fails in zero seconds with no job and no log,
+        # which is a poor way to find out. This catches it in a pull request instead.
+        uses: docker://rhysd/actionlint:latest
+        with:
+          args: -color
 
   security:
     name: Security scanning
@@ -122,7 +128,6 @@ jobs:
   extension:
     name: Extension bundle
     runs-on: ubuntu-latest
-    if: hashFiles('extension/package.json') != ''
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

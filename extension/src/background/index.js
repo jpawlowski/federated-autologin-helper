@@ -43,6 +43,17 @@ runtime.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// The registration depends on two things, not one: a server being configured, and the
+// browser having granted access to it. Setting a server up does both, in that order, so
+// watching only the first registered nothing — the permission arrived a moment too late
+// and nothing looked again.
+runtime.permissions.onAdded?.addListener(() => {
+  syncHandshakeScript().catch(() => {});
+});
+runtime.permissions.onRemoved?.addListener(() => {
+  syncHandshakeScript().catch(() => {});
+});
+
 // A page load is the only thing that starts anything. Nothing polls tabs, and nothing
 // looks at a page the policy does not name.
 runtime.webNavigation.onCommitted.addListener(async (details) => {

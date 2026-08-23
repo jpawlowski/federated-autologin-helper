@@ -3,7 +3,7 @@
 // This is the run that would have caught the handshake never being answered: every part of
 // it passed its own tests while the whole did nothing.
 
-import { test, expect, signIn } from "../fixtures.js";
+import { test, expect, signIn, completeSignIn } from "../fixtures.js";
 import { SERVER, TESTER, OUTSIDER } from "../stack.js";
 
 // The demo application. Deliberately 127.0.0.1 and not localhost, so the credential's host
@@ -111,13 +111,21 @@ test("coming back needs no steps at all", async ({ page }) => {
 });
 
 test("somebody without the group must not be sent to the application", async ({ page }) => {
-  await page.goto(`${SERVER}/admin/logout`).catch(() => {});
+  // A different person entirely, in the same browser: signed out of FALH and of the
+  // identity provider, so the next sign-in really asks.
+  await page.goto(`${SERVER}/admin/`);
   await page.context().clearCookies();
 
-  await signIn(page, OUTSIDER);
+  // The journey an ordinary employee actually takes: the tile first, the sign-in after.
+  // Which also exercises the cookie that carries the target across the identity provider.
   await page.goto(`${SERVER}/enrol?app=${credentialId}`);
+  await completeSignIn(page, OUTSIDER);
 
-  // Said before an installation rather than after one, and it must not become a redirect.
+  // No administrative role at all, and they still get this far — the enrollment page is
+  // for them. What they are told is what is actually wrong.
   await expect(page.locator(".banner-danger")).toBeVisible();
   expect(page.url()).toContain("/enrol");
+
+  // And most of all: not a redirect to the application.
+  expect(page.url()).not.toContain("8091");
 });

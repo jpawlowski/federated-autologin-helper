@@ -22,12 +22,12 @@ test("the loaded extension is the one the server was told about", async ({ exten
     ?? "iclmaeignbocnggidccllnhdibpojnnb");
 });
 
-test("the development bundle can read the local stack without being asked", async ({ context, extensionId }) => {
+test("the development bundle can read the local stack without being asked", async ({ extensionContext }) => {
   const manifest = JSON.parse(await readFile(join(extensionDir, "manifest.json"), "utf8"));
   expect(manifest.host_permissions).toContain("http://localhost/*");
 
   // Granted at install, so nothing here waits on a native dialog it cannot click.
-  const worker = context.serviceWorkers()[0];
+  const worker = extensionContext.serviceWorkers()[0];
   const granted = await worker.evaluate(() =>
     chrome.permissions.contains({ origins: ["http://localhost/*"] }));
   expect(granted).toBe(true);

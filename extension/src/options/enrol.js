@@ -101,7 +101,10 @@ $("confirm").addEventListener("click", async () => {
   // The browser asks about reading the server itself. Applications the policy names are
   // requested afterwards, from the options page, once the policy has been fetched — asking
   // for a list nobody has seen yet would be a worse prompt.
-  await request([new URL(origin).hostname]);
+  //
+  // The whole origin, not just the host: the scheme is known here, and asking for both
+  // would be asking for more than this server will ever need.
+  await request([origin]);
 
   showDone(`${config.label ?? origin} added.`, origin, target);
 });

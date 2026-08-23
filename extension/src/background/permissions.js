@@ -9,18 +9,49 @@
 
 import { runtime } from "../common/browser.js";
 
-/** Turns a host pattern into the match pattern the browser understands. */
-function matchPattern(host) {
-  return host.startsWith("*.") ? `*://${host}/*` : `*://${host}/*`;
+/**
+ * The pattern to ask the browser for.
+ *
+ * A full address keeps its own scheme. A bare host — which is how a server's policy names
+ * one — becomes https, because that is the only scheme the manifest declares as optional.
+ * Asking for `*://host/*` is refused outright: it covers http as well, and a request has
+ * to be a subset of what the manifest allows. That refusal is silent enough to look like
+ * somebody declining a prompt they were never shown.
+ */
+function requestPattern(host) {
+  if (host.includes("://")) {
+    try {
+      const url = new URL(host);
+      return `${url.protocol}//${url.host}/*`;
+    } catch {
+      // Fall through and treat it as a host pattern.
+    }
+  }
+  return `https://${host}/*`;
+}
+
+/**
+ * The patterns that would each count as access to this host.
+ *
+ * Both schemes for a bare host, because holding one of them is access. Only https can be
+ * asked for, but a managed browser can be given either by policy, and a development build
+ * holds http for localhost — reporting those as "not permitted" would be wrong.
+ */
+function heldPatterns(host) {
+  const asked = requestPattern(host);
+  if (host.includes("://")) return [asked];
+  return [asked, `http://${host}/*`];
 }
 
 /** Reports which of these hosts the extension may already read. */
 export async function granted(hosts) {
   const results = await Promise.all(
-    hosts.map(async (host) => ({
-      host,
-      ok: await runtime.permissions.contains({ origins: [matchPattern(host)] }),
-    })),
+    hosts.map(async (host) => {
+      const held = await Promise.all(
+        heldPatterns(host).map((origin) => runtime.permissions.contains({ origins: [origin] })),
+      );
+      return { host, ok: held.some(Boolean) };
+    }),
   );
   return results.filter((r) => r.ok).map((r) => r.host);
 }
@@ -39,12 +70,12 @@ export async function missing(hosts) {
  */
 export async function request(hosts) {
   if (hosts.length === 0) return true;
-  return runtime.permissions.request({ origins: hosts.map(matchPattern) });
+  return runtime.permissions.request({ origins: hosts.map(requestPattern) });
 }
 
 /** Gives back access to hosts no configured server covers any more. */
 export async function pruneTo(hosts) {
-  const wanted = new Set(hosts.map(matchPattern));
+  const wanted = new Set(hosts.flatMap(heldPatterns));
   const current = await runtime.permissions.getAll();
 
   const stale = (current.origins ?? []).filter(

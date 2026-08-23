@@ -7,7 +7,13 @@ import { test as base, chromium, expect } from "@playwright/test";
 import { extensionDir, profileDir, KEYCLOAK, SERVER } from "./stack.js";
 
 export const test = base.extend({
-  context: async ({}, use) => {
+  // One browser for the whole file, not one per test.
+  //
+  // The journey being described is one person in one browser: they set the extension up,
+  // and then they come back. Restarting the browser between those two would not be
+  // testing the same thing — a content-script registration made in one session is not
+  // reliably there in the next, and reading that as a product fault cost an afternoon.
+  extensionContext: [async ({}, use) => {
     const context = await chromium.launchPersistentContext(profileDir, {
       channel: "chromium",
       headless: !process.env.HEADED,
@@ -18,32 +24,37 @@ export const test = base.extend({
     });
     await use(context);
     await context.close();
-  },
+  }, { scope: "worker" }],
 
   // The extension's own identifier, read from the service worker rather than assumed, so
   // a mismatch with what the server was told shows up here instead of as a silent
   // fallback to the Firefox instructions.
-  extensionId: async ({ context }, use) => {
-    let [worker] = context.serviceWorkers();
-    if (!worker) worker = await context.waitForEvent("serviceworker");
+  extensionId: [async ({ extensionContext }, use) => {
+    let [worker] = extensionContext.serviceWorkers();
+    if (!worker) worker = await extensionContext.waitForEvent("serviceworker");
     await use(new URL(worker.url()).host);
-  },
+  }, { scope: "worker" }],
 
-  page: async ({ context }, use) => {
-    const page = context.pages()[0] ?? (await context.newPage());
+  page: async ({ extensionContext }, use) => {
+    const page = extensionContext.pages()[0] ?? (await extensionContext.newPage());
     await use(page);
   },
 });
 
 export { expect };
 
-/** Signs in through Keycloak, if the sign-in page appears at all. */
-export async function signIn(page, who) {
-  await page.goto(`${SERVER}/admin/login`);
+/** Signs in through Keycloak from wherever the browser has landed. */
+export async function completeSignIn(page, who) {
   if (page.url().startsWith(KEYCLOAK)) {
     await page.fill("#username", who.username);
     await page.fill("#password", who.password);
     await page.click("#kc-login, input[type=submit]");
   }
   await page.waitForURL((url) => url.toString().startsWith(SERVER));
+}
+
+/** Signs in by way of the administration interface. */
+export async function signIn(page, who) {
+  await page.goto(`${SERVER}/admin/login`);
+  await completeSignIn(page, who);
 }

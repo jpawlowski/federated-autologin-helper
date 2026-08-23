@@ -15,6 +15,10 @@ import (
 // identity provider. It is short-lived and removed as soon as the callback returns.
 const loginStateCookie = "falh_admin_login"
 
+// purposeEnrol marks a sign-in begun from a portal tile rather than from the
+// administration interface. Fixed word, never anything the request supplied.
+const purposeEnrol = "enrol"
+
 type loginPage struct {
 	Lang              string
 	Error             string
@@ -60,9 +64,17 @@ func (s *Server) handleLoginStart(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 
+	// The purpose travels with the state, server-issued and opaque, rather than in the
+	// enrollment cookie: that one is scoped to /enrol on purpose and so never reaches the
+	// callback. It is one of two fixed words, never anything the request carried.
+	purpose := ""
+	if r.URL.Query().Get("purpose") == purposeEnrol {
+		purpose = purposeEnrol
+	}
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     loginStateCookie,
-		Value:    state + "." + nonce + "." + verifier,
+		Value:    state + "." + nonce + "." + verifier + "." + purpose,
 		Path:     "/admin",
 		MaxAge:   int((10 * time.Minute).Seconds()),
 		HttpOnly: true,
@@ -81,7 +93,7 @@ func (s *Server) handleLoginCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: loginStateCookie, Path: "/admin", MaxAge: -1})
 
-	state, nonce, verifier, ok := splitLoginState(cookie.Value)
+	state, nonce, verifier, purpose, ok := splitLoginState(cookie.Value)
 	if !ok || r.URL.Query().Get("state") != state {
 		http.Redirect(w, r, "/admin/signin?error=the+sign-in+could+not+be+matched+to+this+browser", http.StatusSeeOther)
 		return
@@ -136,9 +148,17 @@ func (s *Server) handleLoginCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !roles.CanAdminister() {
-		// Not an error: an ordinary user has no business here, and the extension
-		// works for them regardless.
+	// Somebody who came from a portal tile is the one case where an ordinary user is meant
+	// to be here: the enrollment flow cannot check what they are entitled to without first
+	// knowing who they are.
+	//
+	// The session they get holds no roles, and every administrative route is gated on a
+	// capability — so it reaches the enrollment page and nothing else.
+	enrolling := purpose == purposeEnrol
+
+	if !roles.CanAdminister() && !enrolling {
+		// Not an error: an ordinary user has no business in the administration interface,
+		// and the extension works for them regardless.
 		http.Redirect(w, r, "/admin/signin?error=your+account+has+no+administrative+role", http.StatusSeeOther)
 		return
 	}
@@ -157,16 +177,29 @@ func (s *Server) handleLoginCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.record(r.Context(), audit.Event{
-		Action:      audit.ActionAdminSignIn,
-		PrincipalID: p.ID,
-		ActorLabel:  firstNonEmpty(p.DisplayName, p.Email),
-		AuthMethod:  "oidc",
-		ClientIP:    s.deps.Resolver.ClientIP(r),
-		Result:      "ok",
-	})
+	// Only an administrative sign-in is recorded as one. Somebody arriving from a portal
+	// tile has signed in to nothing they can administer, and writing it down as though
+	// they had would put ordinary traffic into the view kept for security events.
+	if roles.CanAdminister() {
+		s.record(r.Context(), audit.Event{
+			Action:      audit.ActionAdminSignIn,
+			PrincipalID: p.ID,
+			ActorLabel:  firstNonEmpty(p.DisplayName, p.Email),
+			AuthMethod:  "oidc",
+			ClientIP:    s.deps.Resolver.ClientIP(r),
+			Result:      "ok",
+		})
+	}
 
 	http.SetCookie(w, s.deps.Sessions.Cookie(value, "oidc"))
+
+	// Back to where they were going. The destination is one of two fixed paths, never
+	// anything the request carried, so this cannot become a way to send somebody
+	// somewhere else.
+	if enrolling {
+		http.Redirect(w, r, "/enrol", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/admin/", http.StatusSeeOther)
 }
 
@@ -198,12 +231,19 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/signin", http.StatusSeeOther)
 }
 
-func splitLoginState(raw string) (state, nonce, verifier string, ok bool) {
-	parts := splitN(raw, '.', 3)
-	if len(parts) != 3 {
-		return "", "", "", false
+func splitLoginState(raw string) (state, nonce, verifier, purpose string, ok bool) {
+	parts := splitN(raw, '.', 4)
+	if len(parts) != 4 {
+		return "", "", "", "", false
 	}
-	return parts[0], parts[1], parts[2], true
+	// All three must be present. An empty state would compare equal to a callback that
+	// carries no state parameter at all, which is the one comparison standing between a
+	// response and the browser it was meant for. The purpose may be empty: that is what
+	// an ordinary administrative sign-in looks like.
+	if parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return "", "", "", "", false
+	}
+	return parts[0], parts[1], parts[2], parts[3], true
 }
 
 func splitN(s string, sep byte, n int) []string {

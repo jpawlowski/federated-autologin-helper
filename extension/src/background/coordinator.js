@@ -94,11 +94,11 @@ export async function syncHandshakeScript() {
   const scripting = runtime.scripting;
   if (!scripting?.registerContentScripts) return;
 
+  // Asked about by origin, not by host: the scheme is known here, and it is the scheme the
+  // script would be registered for.
   const configured = await servers();
-  const permitted = new Set(await granted(configured.map((s) => hostOf(s.url)).filter(Boolean)));
-  const matches = configured
-    .filter((s) => permitted.has(hostOf(s.url)))
-    .map((s) => `${s.id}/*`);
+  const permitted = new Set(await granted(configured.map((s) => s.id)));
+  const matches = configured.filter((s) => permitted.has(s.id)).map((s) => `${s.id}/*`);
 
   const existing = await scripting
     .getRegisteredContentScripts({ ids: [HANDSHAKE_SCRIPT_ID] })

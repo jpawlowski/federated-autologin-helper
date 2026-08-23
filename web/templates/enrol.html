@@ -69,11 +69,16 @@
 
 </main>
 
+<!-- No quoting filter here, deliberately. html/template treats a script element as
+     JavaScript and emits each of these as a quoted string already; adding printf "%q"
+     quoted them a second time, so every value reached the page wrapped in literal
+     quotation marks — an unusable setup link, a token that matched nothing, and a server
+     name the extension refused to recognise as its own. -->
 <script type="application/json" id="enrol-config">
 {
-  "server": {{.Server | printf "%q"}},
-  "token": {{.Token | printf "%q"}},
-  "setupURL": {{.SetupURL | printf "%q"}}
+  "server": {{.Server}},
+  "token": {{.Token}},
+  "setupURL": {{.SetupURL}}
 }
 </script>
 </body>

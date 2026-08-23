@@ -46,6 +46,13 @@ test users and the master key are fixed in the repository so that a fresh checko
 `HEADED=1 npm test` from `e2e/` shows it happening, which is the fastest way to see what a
 failure actually looks like. See [e2e/README.md](../../../e2e/README.md).
 
+Worth knowing what this found on its first complete run, because none of it was visible
+from the unit tests: a template filter that quoted every value on the enrollment page a
+second time, a permission request for a scheme the manifest does not declare and which the
+browser therefore refuses outright, a registration that followed the server list but not
+the permission that arrives a moment later — and an enrollment flow that only worked for
+administrators, because an ordinary employee was never issued a session at all.
+
 ## The whole thing in a browser
 
 ```bash

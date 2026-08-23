@@ -20,6 +20,19 @@ linters:
     - wastedassign
 
   settings:
+    misspell:
+      # British spelling for the prose. The default US locale flags "authorised",
+      # "organisation" and "pseudonymise" as errors.
+      #
+      # Not for protocol terminology: OAuth and HTTP spell it "authorization", and this
+      # codebase follows the specifications there rather than its own house style —
+      # "Authorization" header, authorization endpoint, authorization code, and the 401
+      # whose name is Unauthorized.
+      locale: UK
+      ignore-rules:
+        - signins
+        - unauthorized
+
     errcheck:
       check-type-assertions: true
       # check-blank stays off. An explicit `_ =` is how this codebase says "the failure
@@ -62,13 +75,6 @@ linters:
       # without a context.
       - path: _test\.go
         linters: [errcheck, gosec, unparam, noctx, prealloc]
-
-    misspell:
-      # British spelling throughout, consistently. The default US locale flags
-      # "authorised", "organisation" and "pseudonymise" as errors.
-      locale: UK
-      ignore-rules:
-        - signins
 
 formatters:
   enable:

@@ -105,10 +105,10 @@ jobs:
           go-version-file: go.mod
       - name: Vulnerability scan
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-      - name: Static security analysis
-        uses: securego/gosec@master
-        with:
-          args: ./...
+      # gosec is not run separately here. It runs as part of golangci-lint, which is where
+      # its configuration and its reviewed exceptions live; a second run with different
+      # settings reported 27 findings the project had already triaged, and honoured none of
+      # the //nolint directives recording that. One tool, one place it is configured.
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:

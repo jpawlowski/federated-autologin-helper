@@ -31,10 +31,13 @@ export default defineConfig({
   },
 
   projects: [
-    // Needs nothing running: `npx playwright test --project=harness`.
-    { name: "harness", testMatch: /harness\.spec\.js/ },
+    // The bundle both the harness checks and the journey read.
+    { name: "build", testMatch: /build\.setup\.js/ },
 
-    { name: "stack", testMatch: /stack\.setup\.js/, teardown: "stack:down" },
+    // Needs no Docker: `npx playwright test --project=harness`.
+    { name: "harness", testMatch: /harness\.spec\.js/, dependencies: ["build"] },
+
+    { name: "stack", testMatch: /stack\.setup\.js/, dependencies: ["build"], teardown: "stack:down" },
     { name: "stack:down", testMatch: /stack\.teardown\.js/ },
 
     { name: "flow", testMatch: /enrolment\.spec\.js/, dependencies: ["stack"] },

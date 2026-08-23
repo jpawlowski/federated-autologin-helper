@@ -116,11 +116,17 @@ fails. That was reasonable while the packages were empty. It is not any more, an
 honest options are to fix the coverage or to lower the threshold to what the project
 actually intends to hold — not to leave a gate nobody runs.
 
-### The end-to-end run is not in CI
+### Firefox is not covered by the browser run
 
-[`e2e/`](../../../e2e) is run by hand. It needs Docker and about half a minute, both of
-which a GitHub runner has. Until it runs on every change, the four faults it found last
-time are free to come back.
+The journey runs in Chromium only, because Playwright can load an unpacked extension in
+Chromium and nowhere else. Firefox is precisely the browser where the one-click path does
+not exist — a page there cannot address the extension, since the `moz-extension://`
+identifier is random per profile — so the fallback it falls back *to* is the one nobody
+has watched work.
+
+Covering it means driving Firefox through `web-ext` rather than Playwright, which is a
+separate harness rather than a flag. Until then, the Firefox path is verified by hand and
+should be walked through before any release.
 
 ### Two bundle checks exist twice
 

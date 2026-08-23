@@ -17,8 +17,8 @@ jobs:
     name: Build and test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           check-latest: true
@@ -29,7 +29,7 @@ jobs:
       - run: go vet ./...
       - name: Test with race detector
         run: go test -race -shuffle=on -coverprofile=coverage.out -covermode=atomic ./...
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: coverage.out
@@ -53,8 +53,8 @@ jobs:
           --health-interval 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Wait for the vault
@@ -79,8 +79,8 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: golangci/golangci-lint-action@v9
@@ -97,10 +97,10 @@ jobs:
     name: Security scanning
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # gitleaks needs history
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Vulnerability scan
@@ -110,27 +110,68 @@ jobs:
       # settings reported 27 findings the project had already triaged, and honoured none of
       # the //nolint directives recording that. One tool, one place it is configured.
       - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The image rather than the action: the action still targets a deprecated Node
+        # runtime and asks organisations for a licence key, and neither is worth carrying
+        # for a tool that reads a config file and exits.
+        uses: docker://ghcr.io/gitleaks/gitleaks:latest
+        with:
+          args: detect --no-banner --redact --source=/github/workspace
 
   docs:
     name: Documentation checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Check links
         uses: lycheeverse/lychee-action@v2
         with:
           args: --no-progress --offline docs/ README.md CONTRIBUTING.md SECURITY.md CLAUDE.md
           fail: true
 
+  browser:
+    name: The journey in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            extension/package-lock.json
+            e2e/package-lock.json
+      - run: npm ci
+        working-directory: extension
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Drive the enrollment journey
+        # Starts Keycloak and the demo applications, runs FALH on the runner, and drives
+        # a real browser with the extension loaded. The parts this covers have no
+        # meaningful test double, and each of the four faults it found on its first
+        # complete run had passed every unit test.
+        run: npm test
+        working-directory: e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-run
+          path: |
+            e2e/test-results/
+            e2e/playwright-report/
+            tmp/e2e-server.log
+          retention-days: 7
+
   extension:
     name: Extension bundle
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm

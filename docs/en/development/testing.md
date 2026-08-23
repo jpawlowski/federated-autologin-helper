@@ -111,3 +111,49 @@ quietly disable the gate.
 
 Weekly in CI, over the security packages. Coverage on an authorization check can be entirely
 vacuous, and mutation testing is what exposes that.
+
+## What the pipeline runs, and what it cannot
+
+Three layers, separated by what each one is for rather than by how long it takes.
+
+### Gates — every push and pull request (`ci.yml`)
+
+Formatting, `go vet`, the full test suite under the race detector, golangci-lint together
+with actionlint, `govulncheck`, a secret scan over the whole history, documentation link
+checking, the extension bundle rules, an integration run against a real OpenBao, and the
+enrollment journey in a real browser with the extension loaded.
+
+The rule for this layer: **it must be fast and it must be trustworthy.** A gate that fails
+for its own reasons teaches people to merge past red, and then it protects nothing. If
+something here becomes flaky, fix it or move it out — do not learn to ignore it.
+
+Two things are deliberately not separate steps. `gosec` runs inside golangci-lint, where
+its configuration and its reviewed exceptions live; a second run with different settings
+disagreed with the first about 27 findings. The bundle rules live in
+`extension/test/bundle.test.js` rather than as shell greps in the workflow, so they fail on
+a laptop too.
+
+### Extended — weekly and on demand (`extended.yml`, `mutation.yml`)
+
+Coverage thresholds and mutation testing. Slow, or currently failing for reasons that are
+written down. Nothing here blocks a change, and nothing is meant to live here forever:
+when a check is reliably green and quick, it moves into the gates.
+
+### Manual — a person, a real account, a real device
+
+No runner can do these, and pretending otherwise would be worse than admitting it. They
+belong to a release, not to a pull request, and the results belong in the release notes.
+
+| What | Why a runner cannot |
+|---|---|
+| Microsoft Entra ID, end to end | Cannot be containerised. Needs a real tenant, and the app registration that goes with it. |
+| Azure Key Vault, AWS Secrets Manager | Real cloud accounts and real credentials. A mock proves the driver compiles, not that it works. |
+| 1Password, Bitwarden/Vaultwarden | A shared vault with real items, and for 1Password a paid plan. The discovery-and-approval cycle is the part worth watching. |
+| Break-glass with a security key | A physical authenticator. A virtual one would test our code and not the thing that matters. |
+| Firefox, the whole journey | Playwright loads an unpacked extension in Chromium only. Firefox needs `web-ext`, which is a separate harness. |
+| Enterprise policy rollout | Managed Chrome, Edge and Firefox, configured by an administrator on a real machine. |
+| Store submission | A human, an account, and a review queue. |
+| Restoring a backup | Cheap to automate badly and worthless if it is: the point is that somebody follows the written procedure and it works. |
+
+The [development backlog](backlog.md) records which of these have actually been done, and
+against what.

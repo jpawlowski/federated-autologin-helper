@@ -1,0 +1,37 @@
+name: Extended checks
+
+# Checks that are worth running regularly but must not block a change.
+#
+# The distinction is deliberate. A gate on every push has to be fast and, above all,
+# trustworthy: a job that fails for its own reasons teaches people to merge past red, and
+# then it protects nothing. What lands here is either slow, or currently failing for
+# reasons that are recorded rather than hidden.
+#
+# When something here is reliably green and quick enough, move it into ci.yml. That is the
+# direction of travel; this is not a place for things to be parked forever.
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    name: Per-package coverage thresholds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Coverage gate
+        # This currently fails: fifteen packages sit below the threshold the
+        # security-relevant ones are meant to hold, internal/oidc and internal/secrets
+        # worst among them. It is red on purpose rather than lowered quietly — see the
+        # development backlog. It does not block a change, because coverage debt that
+        # predates a pull request is not that pull request's to pay.
+        run: make cover
+

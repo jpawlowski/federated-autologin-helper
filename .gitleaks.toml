@@ -1,0 +1,67 @@
+# Secret scanning.
+#
+# The default rules are kept in full. What follows is an allowlist for the handful of
+# credentials that are in this repository on purpose, so that a fresh checkout runs without
+# setup — and every one of them would be a serious mistake to carry into a deployment.
+#
+# The rule for adding to this file: name the exact path, say why the value is here, and
+# make sure the value is worthless outside a throwaway container. An allowlist that hides a
+# real leak is worse than no scanning at all, so nothing broad belongs here.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The development stack. Fixed so that `make dev` works with no setup, and documented as such in the file itself."
+paths = [
+  '''deploy/docker-compose\.yml''',
+  '''scripts/dev-server\.sh''',
+]
+regexes = [
+  # A 32-byte key of the literal text "development-only-key-32-bytes-00".
+  '''ZGV2ZWxvcG1lbnQtb25seS1rZXktMzItYnl0ZXMtMDA=''',
+  '''falh-admin-secret''',
+]
+
+[[allowlists]]
+description = "The imported Keycloak realm: two test users and a client secret for a container that exists only while a test runs."
+paths = [
+  '''deploy/idp/keycloak/.*\.json''',
+]
+
+[[allowlists]]
+description = "Documentation and examples. Placeholders and illustrative values, never anything that opens a door."
+paths = [
+  '''docs/.*\.md''',
+  '''README\.md''',
+  '''CONTRIBUTING\.md''',
+  '''SECURITY\.md''',
+  '''deploy/examples/.*''',
+]
+
+[[allowlists]]
+description = "Test fixtures and helpers. Keys and tokens generated for a single test run."
+paths = [
+  '''.*_test\.go''',
+  '''e2e/.*''',
+  '''extension/test/.*''',
+]
+
+[[allowlists]]
+description = """
+The pinned manifest key of the development extension bundle. It is an RSA *public* key and
+nothing else: it exists to make the unpacked extension's identifier the same on every
+machine. The matching private key was never kept — only packaging a CRX would need one.
+"""
+condition = "AND"
+paths = ['''extension/build\.mjs''']
+regexes = ['''MII[A-Za-z0-9+/=]+''']
+
+[[allowlists]]
+description = """
+The root token of the OpenBao container CI starts for the integration job. It lives for
+the length of one job, in a service nothing outside that job can reach.
+"""
+condition = "AND"
+paths = ['''\.github/workflows/ci\.yml''']
+regexes = ['''ci-root-token''', '''curl -sf http://127\.0\.0\.1:8200''']

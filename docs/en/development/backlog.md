@@ -129,13 +129,6 @@ surviving `console` calls. `extension/test/bundle.test.js` now asserts both, alo
 four more. The inline steps should go, so that the rule lives in one place and fails
 locally rather than only in CI.
 
-### `gitleaks` has never run over the imported realm
-
-`deploy/idp/keycloak/falh-realm.json` carries fixed development passwords and a client
-secret, deliberately and in the same shape as `deploy/docker-compose.yml`. `make
-secrets-scan` should be run once to confirm it is not flagged, and an allowlist added with
-a reason if it is.
-
 ---
 
 ## Deliberately deferred

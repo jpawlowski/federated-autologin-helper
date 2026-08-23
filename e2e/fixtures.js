@@ -20,6 +20,13 @@ export const test = base.extend({
       args: [
         `--disable-extensions-except=${extensionDir}`,
         `--load-extension=${extensionDir}`,
+        // Chrome's own password manager offers to generate and to save, in a native
+        // bubble drawn over the page. Playwright waits for a button to be clickable and
+        // that bubble makes it never so — a click that hangs until the test times out,
+        // with the form filled in and nothing sent. Which is the same collision the
+        // product spends a whole design decision avoiding, arriving from the other side.
+        "--disable-features=PasswordGeneration,PasswordManagerOnboarding,AutofillServerCommunication",
+        "--password-store=basic",
       ],
     });
     await use(context);

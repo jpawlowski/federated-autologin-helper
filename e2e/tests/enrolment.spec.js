@@ -46,6 +46,11 @@ test("an administrator can give a credential a launch address", async ({ page })
   await form.locator("#allowed_group").fill("it-admins");
   await form.locator("#username").fill("demo");
   await form.locator("#password").fill("demo-password");
+
+  // Whatever the browser may have opened over the form, closed before anything is clicked.
+  // The extension's own executor does exactly this after filling, for exactly this reason.
+  await page.keyboard.press("Escape");
+
   // Waiting on the response rather than on the page settling: the form posts back to the
   // address it is already on, so there is no URL change to wait for, and it also puts the
   // server's own verdict in the test instead of inferring it from what rendered.

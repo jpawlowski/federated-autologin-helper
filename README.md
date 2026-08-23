@@ -39,7 +39,34 @@ optional phase.
 
 ## Status
 
-Early development. Not yet suitable for production use.
+> **Pre-release. Version 0.1.0, no tagged release, not suitable for production.**
+>
+> This is published so the work can be continued in the open, not because it is ready to
+> deploy. Do not put real credentials in it.
+
+Every part of the implementation plan is written, so the feature list looks complete. That
+is not the same as finished. What it actually means:
+
+- **One identity provider has been proven.** Keycloak is driven end to end by an automated
+  browser run. The presets for Microsoft Entra ID, Authentik, Authelia and Zitadel are
+  written from documentation and have never met a live server.
+- **The credential flow is unproven in a browser.** Form detection, the flow runner and
+  the input escalation ladder have unit tests. Nothing has driven them against a real
+  application yet. The enrollment journey — arriving from a portal tile — is the one path
+  that has been.
+- **The recovery paths are rehearsed by nobody.** Break-glass, session revocation, the
+  retention run, backup and restore are all written and unit-tested, and none has been
+  walked through.
+- **Nothing is in an extension store.** Both bundles build and can be loaded by hand; the
+  store identifier does not exist until a first upload, so the redirect URI store users
+  would need cannot be documented yet.
+
+The gap between "written" and "proven" is tracked in the
+[development backlog](docs/en/development/backlog.md), which also records what is
+deliberately deferred and which limitations are permanent by design.
+
+Interfaces will change without notice before 1.0. The API is versioned (`/api/v1/`) and
+negotiates capabilities, but that promise starts at a release, not here.
 
 ## Documentation
 

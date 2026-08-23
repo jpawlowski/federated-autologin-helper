@@ -1,5 +1,17 @@
 # Contributing
 
+## Where to start
+
+The [development backlog](docs/en/development/backlog.md) lists what is missing, what is
+unproven, and what is deliberately deferred — with enough detail to pick something up. The
+largest gaps are the identity providers nobody has tested against a live server, and the
+credential flow itself, which has never been driven in a browser.
+
+Read [the architecture](docs/en/development/architecture.md) before substantial work, and
+the ADRs in [`docs/en/development/adr/`](docs/en/development/adr/) before changing a
+design. Overturning a decision recorded there means writing a new ADR and marking the old
+one superseded — never editing it.
+
 ## Language
 
 **Everything in this repository is written in English.** Code, identifiers, comments,
